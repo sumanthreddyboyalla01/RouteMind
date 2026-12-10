@@ -1,0 +1,40 @@
+{
+  "experiment_id": "exp_20261209_144321_9edc64",
+  "timestamp_utc": "2026-12-09T14:43:21.263874+00:00",
+  "git_commit": null,
+  "python_version": "3.14.4",
+  "runtime": "ollama",
+  "runtime_version": "0.40.21",
+  "dataset_path": "datasets\\benchmarks\\dev_v1.jsonl",
+  "dataset_version": "dev_v1.0.0",
+  "total_dataset_items": 60,
+  "selected_items_count": 3,
+  "selected_item_ids": [
+    "arith_008",
+    "code_004",
+    "extract_008"
+  ],
+  "sample_strategy": "stratified",
+  "models": [
+    "qwen3.5:4b"
+  ],
+  "mode": "warm",
+  "repetitions": 1,
+  "seed": 42,
+  "num_ctx": 2048,
+  "max_tokens_override": null,
+  "temperature": 0.0,
+  "connect_timeout_s": 10.0,
+  "timeout_s": 240.0,
+  "stream": true,
+  "think": false,
+  "allow_docker_sandbox": false,
+  "warmup": {
+    "qwen3.5:4b:warm": {
+      "model": "qwen3.5:4b",
+      "load_duration_ms": null,
+      "total_duration_ms": null,
+      "done_reason": "load"
+    }
+  }
+}

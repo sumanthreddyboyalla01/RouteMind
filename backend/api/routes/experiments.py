@@ -13,6 +13,20 @@ from backend.api.schemas import validate_safe_identifier
 
 router = APIRouter(prefix="/experiments", tags=["experiments"])
 
+_REPO_ROOT = Path(__file__).resolve().parents[3]
+_SANITISED_ARCHIVE_ROOT = _REPO_ROOT / "datasets" / "benchmarks" / "recorded_experiments"
+
+
+def _resolve_exp_dir(rel_dir: Path) -> Path:
+    """Resolve experiment artifact directory: live results/ first, fallback to committed sanitized snapshots."""
+    live = _REPO_ROOT / rel_dir
+    if live.exists():
+        return live
+    sanitized = _SANITISED_ARCHIVE_ROOT / rel_dir.name
+    if sanitized.exists():
+        return sanitized
+    return live
+
 # Strictly allowlisted historical benchmark directories mapped to known experiment IDs
 _EXPERIMENT_CATALOG: dict[str, dict[str, Any]] = {
     "phase1_4b_pilot": {
@@ -123,11 +137,29 @@ def _list_plots(exp_dir: Path) -> list[dict[str, str]]:
 @router.get("/demo-bundle")
 def recorded_demo_bundle() -> dict[str, Any]:
     """Read-only recorded portfolio bundle strictly built from frozen experiment artifacts."""
-    router_meta = json.loads(Path("models/router/v1/metadata.json").read_text(encoding="utf-8"))
-    p5_sum = json.loads(Path("results/adaptive_eval_v5/summary.json").read_text(encoding="utf-8"))
-    p4_sum = json.loads(Path("results/live_benchmark_v4/summary.json").read_text(encoding="utf-8"))
-    p3_test = json.loads(Path("results/router_phase3/test_evaluation_report.json").read_text(encoding="utf-8"))
-    p7_sum = json.loads(Path("results/phase7_final_eval/summary.json").read_text(encoding="utf-8")) if Path("results/phase7_final_eval/summary.json").exists() else None
+    try:
+        meta_path = _REPO_ROOT / "models/router/v1/metadata.json"
+        p5_path = _resolve_exp_dir(Path("results/adaptive_eval_v5")) / "summary.json"
+        p4_path = _resolve_exp_dir(Path("results/live_benchmark_v4")) / "summary.json"
+        p3_path = _resolve_exp_dir(Path("results/router_phase3")) / "test_evaluation_report.json"
+        p7_path = _resolve_exp_dir(Path("results/phase7_final_eval")) / "summary.json"
+
+        missing = [str(p.name) for p in (meta_path, p5_path, p4_path, p3_path) if not p.exists()]
+        if missing:
+            raise HTTPException(
+                status_code=503,
+                detail=f"Recorded demo bundle artifacts unavailable cleanly: {', '.join(missing)}.",
+            )
+        router_meta = json.loads(meta_path.read_text(encoding="utf-8"))
+        p5_sum = json.loads(p5_path.read_text(encoding="utf-8"))
+        p4_sum = json.loads(p4_path.read_text(encoding="utf-8"))
+        p3_test = json.loads(p3_path.read_text(encoding="utf-8"))
+        p7_sum = json.loads(p7_path.read_text(encoding="utf-8")) if p7_path.exists() else None
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Failed loading recorded demo bundle cleanly.") from exc
+
     return {
         "is_recorded_demo": True,
         "demo_label": "RECORDED DEMO DATA — Historical Experiment Snapshots (Not Live Hardware or Inference)",
@@ -151,7 +183,7 @@ def recorded_demo_bundle() -> dict[str, Any]:
 def list_experiments() -> dict[str, Any]:
     items = []
     for eid, meta in _EXPERIMENT_CATALOG.items():
-        d: Path = meta["dir"]
+        d: Path = _resolve_exp_dir(meta["dir"])
         sfile = d / meta["summary_file"]
         items.append(
             {
@@ -170,7 +202,7 @@ def list_experiments() -> dict[str, Any]:
 @router.get("/{experiment_id}")
 def get_experiment(experiment_id: str) -> dict[str, Any]:
     info = _resolve_experiment(experiment_id)
-    d: Path = info["dir"]
+    d: Path = _resolve_exp_dir(info["dir"])
     sfile = d / info["summary_file"]
     if not sfile.exists():
         raise HTTPException(status_code=404, detail="Experiment summary artifact missing on disk.")
@@ -193,7 +225,7 @@ def get_experiment(experiment_id: str) -> dict[str, Any]:
 @router.get("/{experiment_id}/metrics")
 def get_experiment_metrics(experiment_id: str) -> dict[str, Any]:
     info = _resolve_experiment(experiment_id)
-    d: Path = info["dir"]
+    d: Path = _resolve_exp_dir(info["dir"])
     sfile = d / info["summary_file"]
     if not sfile.exists():
         raise HTTPException(status_code=404, detail="Experiment summary missing.")
@@ -207,7 +239,7 @@ def get_experiment_metrics(experiment_id: str) -> dict[str, Any]:
 @router.get("/{experiment_id}/plots")
 def list_experiment_plots(experiment_id: str) -> dict[str, Any]:
     info = _resolve_experiment(experiment_id)
-    d: Path = info["dir"]
+    d: Path = _resolve_exp_dir(info["dir"])
     plots = _list_plots(d)
     enriched = []
     for p in plots:
@@ -231,7 +263,7 @@ def get_experiment_plot_file(experiment_id: str, plot_name: str):
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-    pdir = (info["dir"] / "plots").resolve()
+    pdir = (_resolve_exp_dir(info["dir"]) / "plots").resolve()
     target = (pdir / safe_plot).resolve()
     if not target.is_relative_to(pdir) or not target.exists() or target.suffix.lower() not in (".png", ".svg"):
         raise HTTPException(status_code=404, detail="Plot file not found.")

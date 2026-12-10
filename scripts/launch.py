@@ -69,6 +69,19 @@ def check_environment(quiet: bool = False) -> int:
     return 0 if core_ok else 1
 
 
+def _record_proc_entry(proc: subprocess.Popen, role: str) -> dict[str, object]:
+    try:
+        ct = float(psutil.Process(proc.pid).create_time())
+    except Exception:
+        ct = time.time()
+    return {
+        "pid": int(proc.pid),
+        "create_time": ct,
+        "role": role,
+        "repo_root": str(REPO_ROOT.resolve()),
+    }
+
+
 def start_server(port: int = 8000, dev: bool = False, demo_only: bool = False, wait_s: float = 30.0) -> int:
     LOG_DIR.mkdir(parents=True, exist_ok=True)
     PID_FILE.parent.mkdir(parents=True, exist_ok=True)
@@ -88,7 +101,10 @@ def start_server(port: int = 8000, dev: bool = False, demo_only: bool = False, w
             stdout=out_f,
             stderr=err_f,
         )
-        PID_FILE.write_text(json.dumps({"demo_pid": proc.pid, "demo_url": "http://127.0.0.1:4173"}, indent=2), encoding="utf-8")
+        PID_FILE.write_text(
+            json.dumps({"demo": _record_proc_entry(proc, "demo"), "demo_url": "http://127.0.0.1:4173"}, indent=2),
+            encoding="utf-8",
+        )
         deadline = time.monotonic() + 15.0
         while time.monotonic() < deadline:
             try:
@@ -116,9 +132,9 @@ def start_server(port: int = 8000, dev: bool = False, demo_only: bool = False, w
         stderr=err_f,
     )
     tracked: dict[str, object] = {
-        "backend_pid": backend_proc.pid,
+        "backend": _record_proc_entry(backend_proc, "backend"),
         "backend_url": f"http://127.0.0.1:{port}",
-        "frontend_pid": None,
+        "frontend": None,
         "frontend_url": None,
     }
     if dev:
@@ -131,7 +147,7 @@ def start_server(port: int = 8000, dev: bool = False, demo_only: bool = False, w
             stdout=fe_out,
             stderr=fe_err,
         )
-        tracked["frontend_pid"] = fe_proc.pid
+        tracked["frontend"] = _record_proc_entry(fe_proc, "frontend")
         tracked["frontend_url"] = "http://127.0.0.1:5173"
 
     PID_FILE.write_text(json.dumps(tracked, indent=2), encoding="utf-8")
@@ -152,34 +168,60 @@ def start_server(port: int = 8000, dev: bool = False, demo_only: bool = False, w
     return 1
 
 
+def _is_expected_routemind_process(proc: psutil.Process, entry: dict[str, object]) -> bool:
+    """Verify PID identity via create_time + cmdline/cwd to prevent killing reused PIDs cleanly."""
+    try:
+        exp_ct = entry.get("create_time")
+        if exp_ct is not None and abs(float(proc.create_time()) - float(exp_ct)) > 2.5:
+            return False
+        pname = proc.name().lower()
+        if not any(tok in pname for tok in ("python", "uvicorn", "node", "cmd")):
+            return False
+        repo_norm = str(Path(str(entry.get("repo_root") or REPO_ROOT)).resolve()).lower()
+        cmd = " ".join(proc.cmdline() or []).lower()
+        try:
+            cwd = str(Path(proc.cwd()).resolve()).lower()
+        except Exception:
+            cwd = ""
+        role_marker = ("backend.api.main" in cmd) or ("vite" in cmd) or ("preview:demo" in cmd) or ("npm" in cmd)
+        return (repo_norm in cmd or repo_norm in cwd) and (role_marker or repo_norm in cwd)
+    except Exception:
+        return False
+
+
 def stop_server() -> int:
     if not PID_FILE.exists():
         print("No active RouteMind PID file found.")
         return 0
     data = json.loads(PID_FILE.read_text(encoding="utf-8"))
-    for key in ("backend_pid", "frontend_pid", "demo_pid"):
-        pid: Optional[int] = data.get(key)
-        if not pid:
+    for key in ("backend", "frontend", "demo"):
+        entry = data.get(key)
+        if isinstance(entry, int):
+            entry = {"pid": entry, "repo_root": str(REPO_ROOT.resolve())}
+        elif not isinstance(entry, dict):
+            legacy_pid = data.get(f"{key}_pid")
+            if legacy_pid:
+                entry = {"pid": legacy_pid, "repo_root": str(REPO_ROOT.resolve())}
+        if not entry or not entry.get("pid"):
             continue
+        pid = int(entry["pid"])
         try:
-            proc = psutil.Process(int(pid))
-            pname = proc.name().lower()
-            if any(tok in pname for tok in ("python", "uvicorn", "node", "cmd")):
-                for child in proc.children(recursive=True):
-                    try:
-                        child.terminate()
-                    except Exception:
-                        pass
-                proc.terminate()
-                proc.wait(timeout=5)
-                print(f"Stopped {key}={pid} ({pname}).")
+            proc = psutil.Process(pid)
+            if not _is_expected_routemind_process(proc, entry):
+                print(f"Skipped PID={pid} ({key}): identity/create_time/cwd did not match RouteMind.")
+                continue
+            for child in proc.children(recursive=True):
+                try:
+                    child.terminate()
+                except Exception:
+                    pass
+            proc.terminate()
+            proc.wait(timeout=5)
+            print(f"Stopped {key}={pid} ({proc.name().lower()}).")
         except psutil.NoSuchProcess:
             pass
-        except Exception:
-            try:
-                os.kill(int(pid), signal.SIGTERM)
-            except Exception:
-                pass
+        except Exception as exc:
+            print(f"Could not stop {key}={pid}: {exc}")
     PID_FILE.unlink(missing_ok=True)
     return 0
 

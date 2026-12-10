@@ -1,0 +1,47 @@
+{
+  "policies": [
+    "always_0.5b",
+    "always_1.5b",
+    "query_length_heuristic",
+    "resident_first",
+    "small_first_same_retry",
+    "switching_aware_v2",
+    "neural_residency_fallback"
+  ],
+  "accuracy_pct": [
+    10.0,
+    38.89,
+    15.559999999999999,
+    10.0,
+    15.559999999999999,
+    17.78,
+    28.89
+  ],
+  "mean_latency_ms": [
+    628.66,
+    1341.99,
+    1952.44,
+    633.91,
+    937.39,
+    1516.95,
+    2848.29
+  ],
+  "mean_private_ram_mb": [
+    773.42,
+    1453.74,
+    944.38,
+    773.89,
+    783.67,
+    794.54,
+    1258.5
+  ],
+  "pareto_optimal": [
+    true,
+    true,
+    false,
+    false,
+    true,
+    true,
+    true
+  ]
+}

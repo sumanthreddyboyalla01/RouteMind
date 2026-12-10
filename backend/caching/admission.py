@@ -9,11 +9,16 @@ from pydantic import BaseModel
 
 from backend.verification.base import VerificationResult
 
-CACHE_POLICY_VERSION = "admission_v1"
+CACHE_POLICY_VERSION = "admission_v2"
 
 _SENSITIVE_PATTERNS = re.compile(
-    r"\b(?:password|secret|api[_\s]?key|bearer|ssn|social\s+security|credit\s+card|private\s+key|"
-    r"my\s+account|confidential)\b",
+    r"\b(?:password|passwd|secret|api[_\s]?key|bearer|ssn|social\s+security|credit\s+card|private\s+key|"
+    r"my\s+account|confidential|token=|auth[_\s]?token)\b",
+    re.IGNORECASE,
+)
+_PERSONALIZED_PATTERNS = re.compile(
+    r"\b(?:my\s+(?:name|email|phone|address|order|invoice|account|salary|age|birthday|ssn)|"
+    r"for\s+me\s+personally|remember\s+that\s+i|about\s+me)\b",
     re.IGNORECASE,
 )
 _TEMPORAL_PATTERNS = re.compile(
@@ -40,7 +45,7 @@ class CacheAdmissionPolicy:
         self,
         persist_response_content: bool = False,
         semantic_cache_enabled: bool = False,
-        allow_unverified_exact_cache: bool = True,
+        allow_unverified_exact_cache: bool = False,
     ) -> None:
         self.persist_response_content = bool(persist_response_content)
         self.semantic_cache_enabled = bool(semantic_cache_enabled)
@@ -55,6 +60,10 @@ class CacheAdmissionPolicy:
         verification: Optional[VerificationResult],
         allow_cache_flag: bool = True,
         persist_opt_in_override: Optional[bool] = None,
+        system_prompt: Optional[str] = None,
+        source_text: Optional[str] = None,
+        conversation_context: Optional[str] = None,
+        semantic_enabled_override: Optional[bool] = None,
     ) -> AdmissionDecision:
         if not allow_cache_flag:
             return AdmissionDecision(
@@ -92,14 +101,26 @@ class CacheAdmissionPolicy:
                 reason=f"verification_failed:{verification.status}",
             )
 
-        sensitive = bool(_SENSITIVE_PATTERNS.search(query) or _SENSITIVE_PATTERNS.search(response_text))
-        if sensitive:
+        all_texts = [query or "", response_text or "", system_prompt or "", source_text or "", conversation_context or ""]
+        sensitive = any(_SENSITIVE_PATTERNS.search(t) for t in all_texts if t)
+        personalized = any(_PERSONALIZED_PATTERNS.search(t) for t in all_texts if t)
+        if sensitive or personalized:
             return AdmissionDecision(
                 admit_exact_memory=False,
                 admit_exact_persistent=False,
                 admit_semantic=False,
                 privacy_blocked=True,
-                reason="sensitive_or_confidential_content",
+                reason="sensitive_or_confidential_content" if sensitive else "personalized_private_content",
+            )
+
+        temporal = bool(_TEMPORAL_PATTERNS.search(query or "") or _TEMPORAL_PATTERNS.search(source_text or ""))
+        if temporal:
+            return AdmissionDecision(
+                admit_exact_memory=False,
+                admit_exact_persistent=False,
+                admit_semantic=False,
+                temporal_blocked=True,
+                reason="temporal_or_dynamic_query",
             )
 
         persist_allowed = (
@@ -108,7 +129,7 @@ class CacheAdmissionPolicy:
             else bool(persist_opt_in_override)
         )
 
-        # Exact caching requires completion & no verification failure
+        # Exact caching requires completion & explicit verification when allow_unverified_exact_cache=False
         if not self.allow_unverified_exact_cache and (
             verification is None or verification.status != "VERIFIED"
         ):
@@ -119,14 +140,16 @@ class CacheAdmissionPolicy:
                 reason="exact_cache_requires_verified_response",
             )
 
+        sem_enabled = (
+            self.semantic_cache_enabled
+            if semantic_enabled_override is None
+            else bool(semantic_enabled_override)
+        )
         # Semantic cache is STRICTLY gated: disabled unless enabled, non-temporal, & VERIFIED!
-        temporal = bool(_TEMPORAL_PATTERNS.search(query))
         admit_sem = False
         sem_reason = "exact_cache_admitted"
-        if not self.semantic_cache_enabled:
+        if not sem_enabled:
             sem_reason = "exact_admitted_semantic_disabled"
-        elif temporal:
-            sem_reason = "exact_admitted_semantic_blocked_temporal_query"
         elif verification is None or verification.status != "VERIFIED":
             sem_reason = (
                 "exact_admitted_semantic_blocked_unverified_scope:"

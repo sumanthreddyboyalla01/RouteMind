@@ -5,9 +5,10 @@ from __future__ import annotations
 import time
 from typing import Any
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 
 from backend.api.dependencies import get_orchestrator
+from backend.api.middleware import is_allowed_local_origin
 from backend.orchestration.orchestrator import InferenceOrchestrator
 from backend.orchestration.requests import VALID_LIVE_POLICIES
 
@@ -38,6 +39,20 @@ _POLICY_METADATA: dict[str, dict[str, str]] = {
 }
 
 
+@router.get("/auth/session")
+def api_auth_session(request: Request) -> dict[str, Any]:
+    """Issue same-origin local session token strictly for local browser UI & trusted local tooling."""
+    sec_fetch = (request.headers.get("sec-fetch-site") or "").strip().lower()
+    if sec_fetch == "cross-site":
+        raise HTTPException(status_code=403, detail="Cross-site session token requests are forbidden.")
+    origin = request.headers.get("origin")
+    host = (request.headers.get("host") or "").strip().lower()
+    if origin is not None and not is_allowed_local_origin(origin, host):
+        raise HTTPException(status_code=403, detail="Disallowed Origin for local session token.")
+    token = str(getattr(request.app.state, "local_admin_token", "") or "")
+    return {"token": token, "header": "X-RouteMind-Token", "scope": "single_local_user_session"}
+
+
 @router.get("/health")
 def api_health(request: Request, orch: InferenceOrchestrator = Depends(get_orchestrator)) -> dict[str, Any]:
     ollama_ok = False
@@ -55,6 +70,12 @@ def api_health(request: Request, orch: InferenceOrchestrator = Depends(get_orche
         "ollama_reachable": ollama_ok,
         "ollama_version": ollama_ver,
         "router_loaded": orch.predictor is not None,
+        "runtime_mode": getattr(orch, "runtime_mode", "auto"),
+        "routing_backend_default": (
+            "neural_multitask_mlp"
+            if orch.predictor is not None
+            else ("lean_heuristic" if getattr(orch, "runtime_mode", "auto") == "lean" else "heuristic_fallback")
+        ),
         "router_artifact_version": (
             orch.predictor.metadata.get("exported_at_utc") if orch.predictor is not None else None
         ),

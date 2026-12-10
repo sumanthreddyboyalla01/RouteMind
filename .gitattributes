@@ -1,0 +1,15 @@
+* text=auto
+
+# Immutable hashed model artifacts & datasets (preserve byte-for-byte CRLF/LF on all OS checkouts)
+models/router/v1/*.json -text
+models/router/v1/*.npz -text
+models/router/v1/*.pt -text
+models/router/v1/*.pkl -text
+datasets/benchmarks/*.jsonl -text
+datasets/benchmarks/*.json -text
+datasets/benchmarks/recorded_experiments/** -text
+datasets/processed/*.jsonl -text
+datasets/processed/*.json -text
+datasets/processed/*.md -text
+*.png -text
+*.svg -text

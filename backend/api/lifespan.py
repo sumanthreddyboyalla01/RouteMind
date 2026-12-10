@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import os
+import secrets
 import threading
 import time
 from collections import deque
@@ -84,6 +86,7 @@ def create_app_lifespan(orchestrator_override: Optional[InferenceOrchestrator] =
 
         app.state.orchestrator = orch
         app.state.settings_store = settings_store
+        app.state.local_admin_token = os.environ.get("ROUTEMIND_LOCAL_TOKEN") or secrets.token_urlsafe(32)
         app.state.started_at_monotonic = time.monotonic()
         app.state.hardware_history = deque(maxlen=60)
         app.state.history_lock = threading.Lock()

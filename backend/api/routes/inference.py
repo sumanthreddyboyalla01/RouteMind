@@ -121,10 +121,17 @@ async def api_stream(
     _ensure_ollama_or_503(orch)
     req_id = f"req_{uuid.uuid4().hex[:12]}"
     loop = asyncio.get_running_loop()
-    queue: asyncio.Queue[tuple[str, dict[str, Any]] | None] = asyncio.Queue()
+    queue: asyncio.Queue[tuple[str, dict[str, Any]] | None] = asyncio.Queue(maxsize=512)
+
+    def _safe_enqueue(item: tuple[str, dict[str, Any]] | None) -> None:
+        try:
+            queue.put_nowait(item)
+        except asyncio.QueueFull:
+            pass
 
     def _emit(evt: str, payload: dict[str, Any]) -> None:
-        loop.call_soon_threadsafe(queue.put_nowait, (evt, {"request_id": req_id, **payload}))
+        if not loop.is_closed():
+            loop.call_soon_threadsafe(_safe_enqueue, (evt, {"request_id": req_id, **payload}))
 
     def _on_chunk(ch: StreamChunk) -> None:
         if not body.verified_mode and ch.delta_text:
@@ -133,7 +140,16 @@ async def api_stream(
                 {"delta": ch.delta_text, "elapsed_ms": getattr(ch, "elapsed_ms", None)},
             )
 
+    def _on_stage(evt: str, payload: dict[str, Any]) -> None:
+        _emit(evt, payload)
+
     def _run_sync() -> None:
+        emitted_stages: set[str] = set()
+
+        def _track_stage(evt: str, payload: dict[str, Any]) -> None:
+            emitted_stages.add(evt)
+            _on_stage(evt, payload)
+
         try:
             _emit(
                 "request.accepted",
@@ -143,17 +159,6 @@ async def api_stream(
                     "recovery_profile": body.recovery_profile,
                 },
             )
-            hw = orch.hardware_manager.get_state(force_refresh=False)
-            _emit(
-                "hardware.checked",
-                {
-                    "ram_available_mb": hw.ram_available_mb,
-                    "ram_percent": hw.ram_percent,
-                    "guard_status": hw.resource_guard_status,
-                    "resident_models": hw.resident_models,
-                },
-            )
-            _emit("generation.started", {"stream_interactive": not body.verified_mode})
             resp = orch.generate(
                 request_id=req_id,
                 query=body.query,
@@ -179,29 +184,28 @@ async def api_stream(
                 expected_json_schema=body.expected_json_schema,
                 constraints=body.constraints,
                 on_chunk=_on_chunk if not body.verified_mode else None,
+                on_stage=_track_stage,
             )
 
-            _emit(
-                "cache.checked",
-                {
-                    "response_cache_status": resp.response_cache_status,
-                    "embedding_cache_status": resp.embedding_cache_status,
-                    "cache_lookup_ms": resp.timing.response_cache_lookup_ms,
-                },
-            )
-            _emit(
-                "routing.completed",
-                {
-                    "initial_model": resp.initial_selected_model or resp.selected_model,
-                    "final_model": resp.selected_model,
-                    "routing_backend": resp.routing_backend,
-                    "selection_reason": resp.selection_reason,
-                },
-            )
-            if resp.model_switched:
+            # Fallback emission only if short-circuited on exact/semantic cache hit before scheduler slot
+            if "cache.checked" not in emitted_stages:
                 _emit(
-                    "model.loading",
-                    {"selected_model": resp.selected_model, "model_load_ms": resp.timing.model_load_ms},
+                    "cache.checked",
+                    {
+                        "response_cache_status": resp.response_cache_status,
+                        "embedding_cache_status": resp.embedding_cache_status,
+                        "cache_lookup_ms": resp.timing.response_cache_lookup_ms,
+                    },
+                )
+            if "routing.completed" not in emitted_stages:
+                _emit(
+                    "routing.completed",
+                    {
+                        "initial_model": resp.initial_selected_model or resp.selected_model,
+                        "final_model": resp.selected_model,
+                        "routing_backend": resp.routing_backend,
+                        "selection_reason": resp.selection_reason,
+                    },
                 )
             if resp.initial_verification is not None:
                 _emit("verification.completed", resp.initial_verification)
@@ -222,9 +226,17 @@ async def api_stream(
             else:
                 _emit("request.completed", resp.model_dump())
         except Exception as exc:
-            _emit("request.failed", {"status": "failed", "error_message": str(exc)})
+            _emit(
+                "request.failed",
+                {
+                    "status": "failed",
+                    "error_type": type(exc).__name__,
+                    "error_message": f"Inference stream failed safely ({type(exc).__name__}). Check local server logs.",
+                },
+            )
         finally:
-            loop.call_soon_threadsafe(queue.put_nowait, None)
+            if not loop.is_closed():
+                loop.call_soon_threadsafe(_safe_enqueue, None)
 
     worker_task = asyncio.create_task(asyncio.to_thread(_run_sync))
 

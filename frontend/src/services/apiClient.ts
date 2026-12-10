@@ -11,6 +11,24 @@ import type {
 } from "../types/api";
 
 const API_BASE = "/api/v1";
+let _cachedSessionToken: string | null = null;
+
+async function ensureLocalSessionToken(): Promise<string | null> {
+  if (_cachedSessionToken) return _cachedSessionToken;
+  try {
+    const r = await fetch(`${API_BASE}/auth/session`, { method: "GET" });
+    if (r.ok) {
+      const data = await r.json();
+      if (typeof data?.token === "string" && data.token) {
+        _cachedSessionToken = data.token;
+        return _cachedSessionToken;
+      }
+    }
+  } catch {
+    /* local token optional in recorded demo */
+  }
+  return null;
+}
 
 export class ApiError extends Error {
   status: number;
@@ -23,10 +41,19 @@ export class ApiError extends Error {
 }
 
 async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
+  const method = (init?.method ?? "GET").toUpperCase();
+  const extraHeaders: Record<string, string> = {};
+  if (method !== "GET" && method !== "HEAD" && method !== "OPTIONS") {
+    const tok = await ensureLocalSessionToken();
+    if (tok) {
+      extraHeaders["X-RouteMind-Token"] = tok;
+    }
+  }
   const res = await fetch(`${API_BASE}${path}`, {
     ...init,
     headers: {
       "Content-Type": "application/json",
+      ...extraHeaders,
       ...(init?.headers ?? {}),
     },
   });

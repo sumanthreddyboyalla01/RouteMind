@@ -1,0 +1,79 @@
+{
+  "embedding_ablation": {
+    "micro_benchmarks": {
+      "minilm_cold_load_ms": 620.53,
+      "minilm_rss_delta_mb": 67.57,
+      "minilm_warm_uncached_mean_ms": 31.84,
+      "minilm_warm_uncached_p95_ms": 34.73,
+      "embedding_memory_cache_hit_mean_ms": 0.039,
+      "embedding_memory_cache_hit_p95_ms": 0.092,
+      "embedding_sqlite_cache_hit_mean_ms": 2.145,
+      "embedding_sqlite_cache_hit_p95_ms": 2.316,
+      "tfidf_svd_fit_train_ms": 800.04,
+      "tfidf_svd_transform_mean_ms": 2.564,
+      "lexical_extract_mean_ms": 0.0838,
+      "hardware_snapshot_refresh_mean_ms": 295.45,
+      "cached_v1_router_predict_mean_ms": 1.487,
+      "cached_v1_router_predict_p95_ms": 1.903
+    },
+    "architecture_comparison_frozen_test": [
+      {
+        "variant": "v1_minilm_384_mlp (frozen Phase 3)",
+        "input_dim": 424,
+        "mlp_params": 31683,
+        "test_roc_auc": 0.7851,
+        "test_pr_auc": 0.752,
+        "test_accuracy": 0.71,
+        "test_ece": 0.1004,
+        "test_latency_med_ae_ms": 149.3,
+        "test_memory_mae_mb": 133.48,
+        "extra_rss_mb": 67.6
+      },
+      {
+        "variant": "tfidf_svd_64_mlp",
+        "input_dim": 104,
+        "mlp_params": 11203,
+        "val_roc_auc": 0.7254,
+        "test_roc_auc": 0.8022,
+        "test_pr_auc": 0.7619,
+        "test_accuracy": 0.7333,
+        "test_ece": 0.0716,
+        "test_latency_med_ae_ms": 143.86,
+        "test_memory_mae_mb": 96.32,
+        "logreg_test_roc_auc": 0.7818,
+        "logreg_test_accuracy": 0.75
+      },
+      {
+        "variant": "lexical_hardware_candidate_only_mlp",
+        "input_dim": 40,
+        "mlp_params": 7107,
+        "val_roc_auc": 0.7292,
+        "test_roc_auc": 0.801,
+        "test_pr_auc": 0.7764,
+        "test_accuracy": 0.73,
+        "test_ece": 0.0785,
+        "test_latency_med_ae_ms": 142.86,
+        "test_memory_mae_mb": 107.67,
+        "logreg_test_roc_auc": 0.7536,
+        "logreg_test_accuracy": 0.6733
+      }
+    ]
+  },
+  "frontend_bundle_kb": {
+    "labels": [
+      "Before (Phase 6 Monolith)",
+      "After (Phase 7 Entry JS)",
+      "Static Demo Entry JS"
+    ],
+    "raw_kb": [
+      751.49,
+      229.88,
+      226.73
+    ],
+    "gzip_kb": [
+      210.54,
+      71.94,
+      70.74
+    ]
+  }
+}

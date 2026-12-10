@@ -77,19 +77,31 @@ NEURAL_LIVE_POLICIES: frozenset[str] = frozenset(
 )
 
 
-def verify_router_bundle_integrity(model_dir: Path) -> dict[str, Any]:
-    """Verify SHA-256 checksums of frozen Phase 3 router bundle files against metadata.json."""
-    m_dir = Path(model_dir)
+_FROZEN_BUNDLE_TRUST_ANCHORS: dict[str, dict[str, str]] = {
+    "2026-12-09T17:07:26.053493+00:00": {
+        "metadata_sha256": "a87d1ac9104879c39f66c63be41675843ed6cfbea7ff2d50e075a42b6ad67375",
+        "lock_sha256": "c6847d2953bfd9af1af74d025bcc91602a43599a86637023b70dccb83ead0141",
+        "weights_sha256": "07ce026d907c3fdf805727ca2dbf00a656581b1ac108698be9347a5be50b261d",
+    }
+}
+
+
+def verify_router_bundle_integrity(
+    model_dir: Path,
+    require_frozen_lock: bool = True,
+    verify_trust_anchor: bool = True,
+) -> dict[str, Any]:
+    """Verify SHA-256 checksums, path containment, and mandatory freeze lock of exported router bundle."""
+    m_dir = Path(model_dir).resolve()
     meta_path = m_dir / "metadata.json"
     if not meta_path.exists():
         raise FileNotFoundError(f"Missing router metadata.json in {m_dir}")
-    meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    meta_bytes = meta_path.read_bytes()
+    meta = json.loads(meta_bytes.decode("utf-8"))
     checksums: dict[str, str] = meta.get("artifact_checksums_sha256") or {}
 
     verified_files: dict[str, bool] = {}
     mismatched_files: list[str] = []
-    # Note: frozen_eval_config.json itself hashes metadata.json after export, so circular refs
-    # to frozen_eval_config.json are audited cleanly rather than breaking core model weight checks.
     core_required = {
         "router_weights.npz",
         "model_config.json",
@@ -101,8 +113,21 @@ def verify_router_bundle_integrity(model_dir: Path) -> dict[str, Any]:
     for rel, expected in checksums.items():
         if rel == "frozen_eval_config.json":
             continue
-        p = m_dir / rel
-        if not p.exists():
+        raw_target = m_dir / rel
+        if raw_target.is_symlink():
+            verified_files[rel] = False
+            mismatched_files.append(f"{rel}:symlink_rejected")
+            continue
+        p = raw_target.resolve()
+        try:
+            contained = p.is_relative_to(m_dir)
+        except Exception:
+            contained = False
+        if not contained or ".." in Path(rel).parts or Path(rel).is_absolute():
+            verified_files[rel] = False
+            mismatched_files.append(f"{rel}:path_escape")
+            continue
+        if not p.exists() or not p.is_file():
             verified_files[rel] = False
             mismatched_files.append(f"{rel}:missing")
             continue
@@ -118,15 +143,59 @@ def verify_router_bundle_integrity(model_dir: Path) -> dict[str, Any]:
 
     lock_match: Optional[bool] = None
     lock_path = m_dir / "frozen_eval_config.json"
-    if lock_path.exists():
-        lock = json.loads(lock_path.read_text(encoding="utf-8"))
-        actual_meta_sha = hashlib.sha256(meta_path.read_bytes()).hexdigest()
-        lock_match = (actual_meta_sha == lock.get("metadata_sha256")) and verified_files.get(
-            "router_weights.npz", False
-        )
+    if not lock_path.exists():
+        if require_frozen_lock:
+            lock_match = False
+            mismatched_files.append("frozen_eval_config.json:missing")
+    else:
+        lock_bytes = lock_path.read_bytes()
+        try:
+            lock = json.loads(lock_bytes.decode("utf-8"))
+        except Exception:
+            lock = {}
+            lock_match = False
+            mismatched_files.append("frozen_eval_config.json:invalid_json")
+
+        if lock_match is None:
+            actual_meta_sha = hashlib.sha256(meta_bytes).hexdigest()
+            actual_weights_sha = (
+                hashlib.sha256((m_dir / "router_weights.npz").read_bytes()).hexdigest()
+                if (m_dir / "router_weights.npz").exists()
+                else ""
+            )
+            policy_cfg = {}
+            if (m_dir / "policy_config.json").exists():
+                try:
+                    policy_cfg = json.loads((m_dir / "policy_config.json").read_text(encoding="utf-8"))
+                except Exception:
+                    policy_cfg = {}
+            thresh_ok = (
+                lock.get("confidence_threshold") is None
+                or float(lock.get("confidence_threshold", -1)) == float(policy_cfg.get("min_confidence_threshold", -2))
+            )
+            lock_match = (
+                actual_meta_sha == lock.get("metadata_sha256")
+                and (lock.get("weights_sha256") is None or actual_weights_sha == lock.get("weights_sha256"))
+                and verified_files.get("router_weights.npz", False)
+                and thresh_ok
+            )
+            if not lock_match:
+                mismatched_files.append("frozen_eval_config.json:lock_mismatch")
+
+            exp_ver = str(meta.get("exported_at_utc") or "")
+            is_repo_v1 = m_dir.name == "v1" and m_dir.parent.name == "router"
+            if verify_trust_anchor and is_repo_v1 and exp_ver not in _FROZEN_BUNDLE_TRUST_ANCHORS:
+                lock_match = False
+                mismatched_files.append("frozen_eval_config.json:untrusted_v1_timestamp")
+            elif verify_trust_anchor and exp_ver in _FROZEN_BUNDLE_TRUST_ANCHORS:
+                anchor = _FROZEN_BUNDLE_TRUST_ANCHORS[exp_ver]
+                actual_lock_sha = hashlib.sha256(lock_bytes).hexdigest()
+                if actual_meta_sha != anchor["metadata_sha256"] or actual_lock_sha != anchor["lock_sha256"]:
+                    lock_match = False
+                    mismatched_files.append("frozen_eval_config.json:trust_anchor_mismatch")
 
     return {
-        "valid": len(mismatched_files) == 0 and (lock_match is not False),
+        "valid": len(mismatched_files) == 0 and (lock_match is True if require_frozen_lock else lock_match is not False),
         "verified_files": verified_files,
         "mismatched_files": mismatched_files,
         "frozen_lock_valid": lock_match,

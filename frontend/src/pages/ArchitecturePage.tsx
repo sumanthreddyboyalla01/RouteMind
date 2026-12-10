@@ -7,16 +7,16 @@ export interface ArchitecturePageProps {
 }
 
 const PIPELINE_STAGES = [
-  { step: "1. Input Validation & Budget", detail: "Enforce 128 KB body limit, prompt caps, and a single monotonic RequestDeadline." },
-  { step: "2. Exact / Guarded Semantic Cache", detail: "O(1) deterministic verified cache lookup before touching CPU or RAM." },
-  { step: "3. Hardware State & ResourceGuard", detail: "Check fresh system RAM headroom, Ollama tree RSS/private MB, and concurrent slots." },
-  { step: "4. Feature & MiniLM Extraction", detail: "Compute 424-dim vector (384 MiniLM + query + hardware + model features) with hash cache." },
-  { step: "5. Multi-Task Neural Router", detail: "31,683-parameter PyTorch-trained MLP exported cleanly to NumPy (p_correct, log-latency, private MB)." },
-  { step: "6. Switching-Aware Policy & Residency", detail: "Penalize ~2.7–3.7s cold model switch cost unless net utility clears hysteresis." },
+  { step: "1. Input Validation & Budget", detail: "Enforce streaming 128 KB ASGI byte cap, typed constraints/JSON Schema validation, and monotonic RequestDeadline." },
+  { step: "2. Hardware State & ResourceGuard", detail: "Check fresh system RAM headroom, Ollama tree RSS/private MB, and concurrent scheduler slots." },
+  { step: "3. Feature & MiniLM Extraction", detail: "Compute 424-dim vector (384 zero-regex _DirectTorchMiniLM + query + hardware + model features) with hash cache." },
+  { step: "4. Multi-Task Neural Router", detail: "31,683-parameter PyTorch-trained MLP exported to 117 KB NumPy (`neural` mode fails loudly if unavailable; explicit `lean` mode uses heuristics)." },
+  { step: "5. Exact / Guarded Semantic Cache", detail: "SHA-256 request-contract key + live re-verification on hit before generation; semantic cache disabled by default." },
+  { step: "6. Switching-Aware Policy & Residency", detail: "Penalize ~2.7–3.7s cold model switch cost unless net utility clears hysteresis; atomic active/unload transitions." },
   { step: "7. Bounded Scheduler & Ollama Engine", detail: "Local 127.0.0.1 HTTP streaming/blocking execution capped safely for CPU-only hardware." },
-  { step: "8. Deterministic Response Verifiers", detail: "Task-specific arithmetic AST, JSON schema, entity-grounded extraction, code syntax & constraint checks." },
-  { step: "9. Budget-Constrained Fallback", detail: "Max 2 attempts & max 1 switch inside remaining request deadline; skips broken runtime errors." },
-  { step: "10. Cache Admission & Telemetry", detail: "Admits verified answers only; writes sanitized metrics without storing prompts by default." },
+  { step: "8. Deterministic Response Verifiers", detail: "Task-specific AST math, strict RFC-8259 JSON Schema, entity-role extraction, code AST syntax & constraint checks." },
+  { step: "9. Budget-Constrained Fallback", detail: "Bounded retry/escalation strictly within remaining tokens & deadline (never exceeding 1-token floor/rem)." },
+  { step: "10. Cache Admission & Telemetry", detail: "Admits verified non-temporal non-private outputs only; writes recursively redacted telemetry by default." },
 ];
 
 export function ArchitecturePage({ health }: ArchitecturePageProps) {

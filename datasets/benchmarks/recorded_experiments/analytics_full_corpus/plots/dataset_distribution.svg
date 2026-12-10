@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="380" viewBox="0 0 720 380">
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text x="360.0" y="24" text-anchor="middle" font-family="sans-serif" font-size="15" font-weight="bold">Phase 2 Corpus Category Distribution</text>
+<line x1="60" y1="265" x2="690" y2="265" stroke="#334155" stroke-width="1.5"/>
+<line x1="60" y1="45" x2="60" y2="265" stroke="#334155" stroke-width="1.5"/>
+<rect x="71.0" y="45.0" width="41.0" height="220.0" fill="#3b82f6"/>
+<text x="91.5" y="41.0" text-anchor="middle" font-family="sans-serif" font-size="10">105</text>
+<text x="91.5" y="279.0" text-anchor="end" font-family="sans-serif" font-size="10" transform="rotate(-35 91.5 279.0)">arithmetic_reasoning</text>
+<rect x="134.0" y="51.3" width="41.0" height="213.7" fill="#3b82f6"/>
+<text x="154.5" y="47.3" text-anchor="middle" font-family="sans-serif" font-size="10">102</text>
+<text x="154.5" y="279.0" text-anchor="end" font-family="sans-serif" font-size="10" transform="rotate(-35 154.5 279.0)">code_understanding</text>
+<rect x="197.0" y="53.4" width="41.0" height="211.6" fill="#3b82f6"/>
+<text x="217.5" y="49.4" text-anchor="middle" font-family="sans-serif" font-size="10">101</text>
+<text x="217.5" y="279.0" text-anchor="end" font-family="sans-serif" font-size="10" transform="rotate(-35 217.5 279.0)">constraint_satisfaction</text>
+<rect x="260.0" y="45.0" width="41.0" height="220.0" fill="#3b82f6"/>
+<text x="280.5" y="41.0" text-anchor="middle" font-family="sans-serif" font-size="10">105</text>
+<text x="280.5" y="279.0" text-anchor="end" font-family="sans-serif" font-size="10" transform="rotate(-35 280.5 279.0)">information_extraction</text>
+<rect x="323.0" y="47.1" width="41.0" height="217.9" fill="#3b82f6"/>
+<text x="343.5" y="43.1" text-anchor="middle" font-family="sans-serif" font-size="10">104</text>
+<text x="343.5" y="279.0" text-anchor="end" font-family="sans-serif" font-size="10" transform="rotate(-35 343.5 279.0)">logical_reasoning</text>
+<rect x="386.0" y="61.8" width="41.0" height="203.2" fill="#3b82f6"/>
+<text x="406.5" y="57.8" text-anchor="middle" font-family="sans-serif" font-size="10">97</text>
+<text x="406.5" y="279.0" text-anchor="end" font-family="sans-serif" font-size="10" transform="rotate(-35 406.5 279.0)">multi_step_problem_solving</text>
+<rect x="449.0" y="55.5" width="41.0" height="209.5" fill="#3b82f6"/>
+<text x="469.5" y="51.5" text-anchor="middle" font-family="sans-serif" font-size="10">100</text>
+<text x="469.5" y="279.0" text-anchor="end" font-family="sans-serif" font-size="10" transform="rotate(-35 469.5 279.0)">natural_language_inference</text>
+<rect x="512.0" y="55.5" width="41.0" height="209.5" fill="#3b82f6"/>
+<text x="532.5" y="51.5" text-anchor="middle" font-family="sans-serif" font-size="10">100</text>
+<text x="532.5" y="279.0" text-anchor="end" font-family="sans-serif" font-size="10" transform="rotate(-35 532.5 279.0)">reading_comprehension</text>
+<rect x="575.0" y="59.7" width="41.0" height="205.3" fill="#3b82f6"/>
+<text x="595.5" y="55.7" text-anchor="middle" font-family="sans-serif" font-size="10">98</text>
+<text x="595.5" y="279.0" text-anchor="end" font-family="sans-serif" font-size="10" transform="rotate(-35 595.5 279.0)">structured_json_generation</text>
+<rect x="638.0" y="45.0" width="41.0" height="220.0" fill="#3b82f6"/>
+<text x="658.5" y="41.0" text-anchor="middle" font-family="sans-serif" font-size="10">105</text>
+<text x="658.5" y="279.0" text-anchor="end" font-family="sans-serif" font-size="10" transform="rotate(-35 658.5 279.0)">text_classification</text>
+</svg>

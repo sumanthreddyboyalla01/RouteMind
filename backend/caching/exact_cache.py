@@ -78,6 +78,15 @@ class ExactResponseCache:
         policy_name: str = "balanced",
         router_artifact_version: Optional[str] = None,
         verification_version: str = VERIFICATION_VERSION,
+        verification_mode: str = "verified",
+        verified_mode: bool = True,
+        recovery_profile: str = "balanced",
+        max_attempts: int = 2,
+        max_model_transitions: int = 1,
+        expected_json_schema: Optional[dict[str, Any]] = None,
+        required_fields: Optional[list[str]] = None,
+        allowed_labels: Optional[list[str]] = None,
+        constraints: Optional[dict[str, Any]] = None,
         namespace: str = "default",
     ) -> tuple[str, str]:
         """Return (sha256_key, source_context_fingerprint)."""
@@ -87,6 +96,10 @@ class ExactResponseCache:
                     "system_prompt": system_prompt or "",
                     "source_text": source_text or "",
                     "conversation_context": conversation_context or "",
+                    "expected_json_schema": expected_json_schema,
+                    "required_fields": list(required_fields or []),
+                    "allowed_labels": list(allowed_labels or []),
+                    "constraints": dict(constraints or {}),
                 },
                 sort_keys=True,
                 ensure_ascii=False,
@@ -108,16 +121,31 @@ class ExactResponseCache:
             "policy_name": policy_name,
             "router_artifact_version": router_artifact_version or "none",
             "verification_version": verification_version,
+            "verification_mode": verification_mode,
+            "verified_mode": bool(verified_mode),
+            "recovery_profile": recovery_profile,
+            "max_attempts": int(max_attempts),
+            "max_model_transitions": int(max_model_transitions),
         }
         digest = hashlib.sha256(
             json.dumps(canonical, sort_keys=True, ensure_ascii=False).encode("utf-8")
         ).hexdigest()
         return digest, ctx_fp
 
-    def lookup(self, cache_key: str, now_ts: Optional[float] = None) -> ExactCacheLookupResult:
+    def lookup(
+        self,
+        cache_key: str,
+        now_ts: Optional[float] = None,
+        allow_persistent_reads: Optional[bool] = None,
+    ) -> ExactCacheLookupResult:
         t0 = time.perf_counter()
         self.lookups += 1
-        found = self.store.get(cache_key, now_ts=now_ts)
+        allow_disk = (
+            self.admission.persist_response_content
+            if allow_persistent_reads is None
+            else bool(allow_persistent_reads)
+        )
+        found = self.store.get(cache_key, now_ts=now_ts, allow_persistent_reads=allow_disk)
         lat_ms = (time.perf_counter() - t0) * 1000.0
         if found is None:
             return ExactCacheLookupResult(
@@ -158,6 +186,9 @@ class ExactResponseCache:
         generation_settings: dict[str, Any],
         allow_cache_flag: bool = True,
         persist_opt_in: Optional[bool] = None,
+        system_prompt: Optional[str] = None,
+        source_text: Optional[str] = None,
+        conversation_context: Optional[str] = None,
     ) -> str:
         """Apply CacheAdmissionPolicy and store only eligible responses cleanly."""
         decision = self.admission.evaluate(
@@ -168,6 +199,9 @@ class ExactResponseCache:
             verification=verification,
             allow_cache_flag=allow_cache_flag,
             persist_opt_in_override=persist_opt_in,
+            system_prompt=system_prompt,
+            source_text=source_text,
+            conversation_context=conversation_context,
         )
         if not decision.admit_exact_memory:
             return decision.reason

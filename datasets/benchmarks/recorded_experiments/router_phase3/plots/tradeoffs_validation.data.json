@@ -1,0 +1,96 @@
+{
+  "split": "validation",
+  "points": [
+    {
+      "strategy": "always_qwen2.5:0.5b",
+      "acc_pct": 48.66666666666667,
+      "lat_ms": 478.2952575683594,
+      "mem_mb": 803.1115364583334,
+      "cov_pct": 100.0
+    },
+    {
+      "strategy": "always_qwen2.5:1.5b",
+      "acc_pct": 57.333333333333336,
+      "lat_ms": 724.1959633382162,
+      "mem_mb": 1471.1869270833333,
+      "cov_pct": 100.0
+    },
+    {
+      "strategy": "random_seed_42",
+      "acc_pct": 50.66666666666667,
+      "lat_ms": 592.0184991455078,
+      "mem_mb": 1132.4573958333333,
+      "cov_pct": 100.0
+    },
+    {
+      "strategy": "query_length_heuristic_160",
+      "acc_pct": 58.666666666666664,
+      "lat_ms": 688.419735514323,
+      "mem_mb": 1338.4588020833332,
+      "cov_pct": 100.0
+    },
+    {
+      "strategy": "resource_aware_heuristic",
+      "acc_pct": 57.99999999999999,
+      "lat_ms": 705.1258113606771,
+      "mem_mb": 1408.8939583333333,
+      "cov_pct": 100.0
+    },
+    {
+      "strategy": "logistic_regression_no_abstain",
+      "acc_pct": 56.666666666666664,
+      "lat_ms": 714.244271850586,
+      "mem_mb": 1457.6617708333333,
+      "cov_pct": 100.0
+    },
+    {
+      "strategy": "hist_gbdt_no_abstain",
+      "acc_pct": 56.666666666666664,
+      "lat_ms": 741.8446802775065,
+      "mem_mb": 1449.2354947916667,
+      "cov_pct": 100.0
+    },
+    {
+      "strategy": "neural_router_balanced_no_abstain",
+      "acc_pct": 57.333333333333336,
+      "lat_ms": 724.1959633382162,
+      "mem_mb": 1471.1869270833333,
+      "cov_pct": 100.0
+    },
+    {
+      "strategy": "neural_router_balanced_abstain",
+      "acc_pct": 49.333333333333336,
+      "lat_ms": 834.4785247215858,
+      "mem_mb": 1474.3103590745193,
+      "cov_pct": 69.33333333333334
+    },
+    {
+      "strategy": "neural_router_quality_first",
+      "acc_pct": 57.333333333333336,
+      "lat_ms": 724.1959633382162,
+      "mem_mb": 1471.1869270833333,
+      "cov_pct": 100.0
+    },
+    {
+      "strategy": "neural_router_latency_first",
+      "acc_pct": 56.00000000000001,
+      "lat_ms": 626.5316243489583,
+      "mem_mb": 1266.5686979166667,
+      "cov_pct": 100.0
+    },
+    {
+      "strategy": "neural_router_memory_first",
+      "acc_pct": 48.0,
+      "lat_ms": 519.8976735432942,
+      "mem_mb": 928.7595572916666,
+      "cov_pct": 100.0
+    },
+    {
+      "strategy": "offline_oracle_upper_bound",
+      "acc_pct": 70.66666666666667,
+      "lat_ms": 521.4461094118515,
+      "mem_mb": 1012.5759139150944,
+      "cov_pct": 70.66666666666667
+    }
+  ]
+}

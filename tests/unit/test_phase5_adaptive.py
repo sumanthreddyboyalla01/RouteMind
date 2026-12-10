@@ -342,10 +342,15 @@ def test_exact_response_cache_keys_privacy_ttl_eviction_and_concurrency(tmp_path
     )
 
     # Privacy-by-default: persist_response_content=False keeps SQLite count=0 while serving memory LRU!
+    from backend.verification.base import VerificationResult
+    verified_v = VerificationResult(
+        status="VERIFIED", method="arith", scope="arithmetic_exact",
+        format_valid=True, semantic_verified=True, passed=True, evidence="ok",
+    )
     status = ec.admit_and_store(
         cache_key=k1, source_context_fingerprint=fp1, namespace="u1", query="What is 24*16?",
         response_text="384", model_id="qwen2.5:0.5b", model_digest="d1",
-        execution_status="completed", done_reason="stop", verification=None, generation_settings={},
+        execution_status="completed", done_reason="stop", verification=verified_v, generation_settings={},
     )
     assert status == "stored_exact_memory_only"
     assert ec.stats()["sqlite_entries"] == 0
@@ -364,7 +369,7 @@ def test_exact_response_cache_keys_privacy_ttl_eviction_and_concurrency(tmp_path
         ec_p.admit_and_store(
             cache_key=kk, source_context_fingerprint=fp, namespace="default", query=f"q{i}",
             response_text=f"ans{i}", model_id="m", model_digest="d",
-            execution_status="completed", done_reason="stop", verification=None, generation_settings={},
+            execution_status="completed", done_reason="stop", verification=verified_v, generation_settings={},
         )
 
     with ThreadPoolExecutor(max_workers=4) as ex:

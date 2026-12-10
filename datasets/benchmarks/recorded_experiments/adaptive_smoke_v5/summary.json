@@ -1,0 +1,499 @@
+{
+  "generated_at_utc": "2026-12-10T02:35:56.571595+00:00",
+  "n_items": 9,
+  "execution_order": [
+    "small_first_fallback",
+    "always_0.5b",
+    "always_1.5b",
+    "adaptive"
+  ],
+  "warm_embedding_cache": true,
+  "policy_summaries": [
+    {
+      "policy": "small_first_fallback",
+      "total_requests": 9,
+      "completed_requests": 9,
+      "abstained_requests": 0,
+      "completion_rate": 1.0,
+      "abstention_rate": 0.0,
+      "answer_coverage": 1.0,
+      "evaluable_count": 7,
+      "initial_accuracy": 0.375,
+      "final_e2e_accuracy": 0.7142857142857143,
+      "pure_llm_e2e_accuracy": 0.7142857142857143,
+      "final_e2e_ci95": [
+        0.35892909014821267,
+        0.9177828342909844
+      ],
+      "answered_accuracy": 0.7142857142857143,
+      "recovered_incorrect_count": 2,
+      "damaged_correct_count": 0,
+      "verification_confusion": {
+        "tp": 2,
+        "fp": 0,
+        "tn": 3,
+        "fn": 0
+      },
+      "verification_precision": 1.0,
+      "verification_recall": 1.0,
+      "false_acceptance_rate": 0.0,
+      "false_rejection_rate": 0.0,
+      "recovery_activation_rate": 0.4444444444444444,
+      "same_model_retry_rate": 0.4444444444444444,
+      "cross_model_escalation_rate": 0.0,
+      "deterministic_solver_rate": 0.0,
+      "budget_exhaustion_rate": 0.0,
+      "mean_attempts_per_request": 1.4444444444444444,
+      "total_generated_tokens": 413,
+      "exact_cache_hit_rate": 0.0,
+      "semantic_cache_hit_rate": 0.0,
+      "avoided_generation_requests": 0,
+      "mean_cache_lookup_ms": null,
+      "mean_total_latency_ms": 2154.157455544919,
+      "median_total_latency_ms": 509.4423999544233,
+      "p95_total_latency_ms": 8010.341800050808,
+      "mean_verification_ms": 1.1502666424752936,
+      "mean_switch_ms": 675.0768000104775,
+      "mean_private_ram_mb": 738.0013020833334,
+      "total_switches": 0,
+      "source_counts": {
+        "llm_initial": 9
+      },
+      "paired_vs_always_1.5b": {
+        "n_paired": 7,
+        "both_correct": 4,
+        "only_strategy_correct": 1,
+        "only_baseline_correct": 1,
+        "both_incorrect": 1,
+        "accuracy_diff": 0.0,
+        "exact_mcnemar_p_value": 1.0
+      }
+    },
+    {
+      "policy": "always_0.5b",
+      "total_requests": 9,
+      "completed_requests": 9,
+      "abstained_requests": 0,
+      "completion_rate": 1.0,
+      "abstention_rate": 0.0,
+      "answer_coverage": 1.0,
+      "evaluable_count": 7,
+      "initial_accuracy": 0.7142857142857143,
+      "final_e2e_accuracy": 0.7142857142857143,
+      "pure_llm_e2e_accuracy": 0.7142857142857143,
+      "final_e2e_ci95": [
+        0.35892909014821267,
+        0.9177828342909844
+      ],
+      "answered_accuracy": 0.7142857142857143,
+      "recovered_incorrect_count": 0,
+      "damaged_correct_count": 0,
+      "verification_confusion": {
+        "tp": 0,
+        "fp": 0,
+        "tn": 0,
+        "fn": 0
+      },
+      "verification_precision": null,
+      "verification_recall": null,
+      "false_acceptance_rate": null,
+      "false_rejection_rate": null,
+      "recovery_activation_rate": 0.0,
+      "same_model_retry_rate": 0.0,
+      "cross_model_escalation_rate": 0.0,
+      "deterministic_solver_rate": 0.0,
+      "budget_exhaustion_rate": 0.0,
+      "mean_attempts_per_request": 1.0,
+      "total_generated_tokens": 216,
+      "exact_cache_hit_rate": 0.0,
+      "semantic_cache_hit_rate": 0.0,
+      "avoided_generation_requests": 0,
+      "mean_cache_lookup_ms": null,
+      "mean_total_latency_ms": 1191.3315110917513,
+      "median_total_latency_ms": 231.15539993159473,
+      "p95_total_latency_ms": 4370.39553998038,
+      "mean_verification_ms": null,
+      "mean_switch_ms": 606.5572444220177,
+      "mean_private_ram_mb": 728.3506944444445,
+      "total_switches": 0,
+      "source_counts": {
+        "llm_initial": 9
+      },
+      "paired_vs_always_1.5b": {
+        "n_paired": 7,
+        "both_correct": 4,
+        "only_strategy_correct": 1,
+        "only_baseline_correct": 1,
+        "both_incorrect": 1,
+        "accuracy_diff": 0.0,
+        "exact_mcnemar_p_value": 1.0
+      }
+    },
+    {
+      "policy": "always_1.5b",
+      "total_requests": 9,
+      "completed_requests": 9,
+      "abstained_requests": 0,
+      "completion_rate": 1.0,
+      "abstention_rate": 0.0,
+      "answer_coverage": 1.0,
+      "evaluable_count": 7,
+      "initial_accuracy": 0.7142857142857143,
+      "final_e2e_accuracy": 0.7142857142857143,
+      "pure_llm_e2e_accuracy": 0.7142857142857143,
+      "final_e2e_ci95": [
+        0.35892909014821267,
+        0.9177828342909844
+      ],
+      "answered_accuracy": 0.7142857142857143,
+      "recovered_incorrect_count": 0,
+      "damaged_correct_count": 0,
+      "verification_confusion": {
+        "tp": 0,
+        "fp": 0,
+        "tn": 0,
+        "fn": 0
+      },
+      "verification_precision": null,
+      "verification_recall": null,
+      "false_acceptance_rate": null,
+      "false_rejection_rate": null,
+      "recovery_activation_rate": 0.0,
+      "same_model_retry_rate": 0.0,
+      "cross_model_escalation_rate": 0.0,
+      "deterministic_solver_rate": 0.0,
+      "budget_exhaustion_rate": 0.0,
+      "mean_attempts_per_request": 1.0,
+      "total_generated_tokens": 234,
+      "exact_cache_hit_rate": 0.0,
+      "semantic_cache_hit_rate": 0.0,
+      "avoided_generation_requests": 0,
+      "mean_cache_lookup_ms": null,
+      "mean_total_latency_ms": 2606.898866684383,
+      "median_total_latency_ms": 1859.3192999251187,
+      "p95_total_latency_ms": 6138.132239994592,
+      "mean_verification_ms": null,
+      "mean_switch_ms": 726.8111222009692,
+      "mean_private_ram_mb": 1362.1284722222222,
+      "total_switches": 0,
+      "source_counts": {
+        "llm_initial": 9
+      }
+    },
+    {
+      "policy": "adaptive",
+      "total_requests": 9,
+      "completed_requests": 9,
+      "abstained_requests": 0,
+      "completion_rate": 1.0,
+      "abstention_rate": 0.0,
+      "answer_coverage": 1.0,
+      "evaluable_count": 7,
+      "initial_accuracy": 0.25,
+      "final_e2e_accuracy": 0.7142857142857143,
+      "pure_llm_e2e_accuracy": 0.7142857142857143,
+      "final_e2e_ci95": [
+        0.35892909014821267,
+        0.9177828342909844
+      ],
+      "answered_accuracy": 0.7142857142857143,
+      "recovered_incorrect_count": 3,
+      "damaged_correct_count": 0,
+      "verification_confusion": {
+        "tp": 1,
+        "fp": 0,
+        "tn": 4,
+        "fn": 0
+      },
+      "verification_precision": 1.0,
+      "verification_recall": 1.0,
+      "false_acceptance_rate": 0.0,
+      "false_rejection_rate": 0.0,
+      "recovery_activation_rate": 0.5555555555555556,
+      "same_model_retry_rate": 0.3333333333333333,
+      "cross_model_escalation_rate": 0.2222222222222222,
+      "deterministic_solver_rate": 0.0,
+      "budget_exhaustion_rate": 0.0,
+      "mean_attempts_per_request": 1.5555555555555556,
+      "total_generated_tokens": 430,
+      "exact_cache_hit_rate": 0.0,
+      "semantic_cache_hit_rate": 0.0,
+      "avoided_generation_requests": 0,
+      "mean_cache_lookup_ms": 1.0186888976022601,
+      "mean_total_latency_ms": 10514.789855560392,
+      "median_total_latency_ms": 5605.1839999854565,
+      "p95_total_latency_ms": 40914.65660003012,
+      "mean_verification_ms": 0.826688884343538,
+      "mean_switch_ms": 687.8297444329494,
+      "mean_private_ram_mb": 864.3528645833334,
+      "total_switches": 2,
+      "source_counts": {
+        "llm_initial": 7,
+        "llm_fallback": 2
+      },
+      "paired_vs_always_1.5b": {
+        "n_paired": 7,
+        "both_correct": 4,
+        "only_strategy_correct": 1,
+        "only_baseline_correct": 1,
+        "both_incorrect": 1,
+        "accuracy_diff": 0.0,
+        "exact_mcnemar_p_value": 1.0
+      }
+    }
+  ],
+  "cache_validation_stage": {
+    "exact_miss_vs_hit": {
+      "miss_status": "completed",
+      "miss_source": "llm_initial",
+      "miss_total_ms": 475.55580001790076,
+      "hit_status": "completed",
+      "hit_source": "exact_cache",
+      "hit_cache_status": "exact_memory_hit",
+      "hit_total_ms": 1.4128999318927526,
+      "hit_lookup_ms": 0.007100054062902927
+    },
+    "privacy_boundary_check": {
+      "admission_status": "sensitive_or_confidential_content",
+      "blocked_correctly": true
+    },
+    "semantic_adversarial_dev": {
+      "n_cases": 5,
+      "threshold": 0.72,
+      "true_positive_hits": 2,
+      "false_positive_reuse": 0,
+      "true_negative_rejections": 3,
+      "false_negative_misses": 0,
+      "semantic_cache_precision": 1.0,
+      "false_reuse_rate": 0.0,
+      "cache_rejection_rate": 0.6,
+      "equivalent_hit_rate": 1.0,
+      "mean_lookup_ms": 18.52416000328958,
+      "last_storage_bytes": 24576,
+      "cases": [
+        {
+          "case_id": "dev_eq_1",
+          "expected": "equivalent",
+          "trap": null,
+          "hit": true,
+          "similarity": 0.828497052192688,
+          "rejection_reasons": [],
+          "lookup_ms": 12.522700009867549
+        },
+        {
+          "case_id": "dev_eq_2",
+          "expected": "equivalent",
+          "trap": null,
+          "hit": true,
+          "similarity": 0.9493136405944824,
+          "rejection_reasons": [],
+          "lookup_ms": 16.215700074099004
+        },
+        {
+          "case_id": "dev_trap_num",
+          "expected": "non_equivalent",
+          "trap": "numeric_change",
+          "hit": false,
+          "similarity": null,
+          "rejection_reasons": [
+            "numeric_value_mismatch"
+          ],
+          "lookup_ms": 19.08729993738234
+        },
+        {
+          "case_id": "dev_trap_entity",
+          "expected": "non_equivalent",
+          "trap": "entity_change",
+          "hit": false,
+          "similarity": null,
+          "rejection_reasons": [
+            "numeric_value_mismatch"
+          ],
+          "lookup_ms": 13.251799973659217
+        },
+        {
+          "case_id": "dev_trap_negation",
+          "expected": "non_equivalent",
+          "trap": "negation_flip",
+          "hit": false,
+          "similarity": null,
+          "rejection_reasons": [
+            "negation_polarity_mismatch"
+          ],
+          "lookup_ms": 31.54330002143979
+        }
+      ]
+    },
+    "semantic_adversarial_heldout": {
+      "n_cases": 10,
+      "threshold": 0.72,
+      "true_positive_hits": 2,
+      "false_positive_reuse": 0,
+      "true_negative_rejections": 8,
+      "false_negative_misses": 0,
+      "semantic_cache_precision": 1.0,
+      "false_reuse_rate": 0.0,
+      "cache_rejection_rate": 0.8,
+      "equivalent_hit_rate": 1.0,
+      "mean_lookup_ms": 8.715189970098436,
+      "last_storage_bytes": 24576,
+      "cases": [
+        {
+          "case_id": "ho_eq_1",
+          "expected": "equivalent",
+          "trap": null,
+          "hit": true,
+          "similarity": 0.7895420789718628,
+          "rejection_reasons": [],
+          "lookup_ms": 12.299999943934381
+        },
+        {
+          "case_id": "ho_eq_2",
+          "expected": "equivalent",
+          "trap": null,
+          "hit": true,
+          "similarity": 0.8561815023422241,
+          "rejection_reasons": [],
+          "lookup_ms": 11.853399919345975
+        },
+        {
+          "case_id": "ho_trap_num",
+          "expected": "non_equivalent",
+          "trap": "numeric_change",
+          "hit": false,
+          "similarity": null,
+          "rejection_reasons": [
+            "numeric_value_mismatch"
+          ],
+          "lookup_ms": 14.563599950633943
+        },
+        {
+          "case_id": "ho_trap_date",
+          "expected": "non_equivalent",
+          "trap": "date_change",
+          "hit": false,
+          "similarity": null,
+          "rejection_reasons": [
+            "numeric_value_mismatch"
+          ],
+          "lookup_ms": 10.720999911427498
+        },
+        {
+          "case_id": "ho_trap_unit",
+          "expected": "non_equivalent",
+          "trap": "unit_change",
+          "hit": false,
+          "similarity": null,
+          "rejection_reasons": [
+            "unit_mismatch"
+          ],
+          "lookup_ms": 12.606100062839687
+        },
+        {
+          "case_id": "ho_trap_currency",
+          "expected": "non_equivalent",
+          "trap": "currency_change",
+          "hit": false,
+          "similarity": null,
+          "rejection_reasons": [
+            "currency_mismatch"
+          ],
+          "lookup_ms": 14.913999941200018
+        },
+        {
+          "case_id": "ho_trap_context",
+          "expected": "non_equivalent",
+          "trap": "source_context_change",
+          "hit": false,
+          "similarity": null,
+          "rejection_reasons": [
+            "context_or_instruction_mismatch"
+          ],
+          "lookup_ms": 2.8002000181004405
+        },
+        {
+          "case_id": "ho_trap_instruction",
+          "expected": "non_equivalent",
+          "trap": "instruction_change",
+          "hit": false,
+          "similarity": null,
+          "rejection_reasons": [
+            "context_or_instruction_mismatch"
+          ],
+          "lookup_ms": 1.7395999748259783
+        },
+        {
+          "case_id": "ho_trap_model",
+          "expected": "non_equivalent",
+          "trap": "model_version_change",
+          "hit": false,
+          "similarity": null,
+          "rejection_reasons": [
+            "model_or_digest_mismatch"
+          ],
+          "lookup_ms": 2.072499948553741
+        },
+        {
+          "case_id": "ho_trap_expired",
+          "expected": "non_equivalent",
+          "trap": "expired_entry",
+          "hit": false,
+          "similarity": null,
+          "rejection_reasons": [
+            "below_similarity_threshold"
+          ],
+          "lookup_ms": 3.5815000301226974
+        }
+      ]
+    }
+  },
+  "online_registry": {
+    "total_decisions": 48,
+    "total_switches": 2,
+    "switch_frequency": 0.041666666666666664,
+    "models": {
+      "qwen2.5:0.5b": {
+        "model_id": "qwen2.5:0.5b",
+        "total_requests": 37,
+        "completed_requests": 37,
+        "failed_requests": 0,
+        "timeout_requests": 0,
+        "operational_success_rate": 1.0,
+        "mean_observed_latency_ms": 2305.1751108141616,
+        "recent_latency_p50_ms": 262.5060999998823,
+        "recent_latency_p95_ms": 2666.730719991027,
+        "recent_latency_count": 37,
+        "model_load_count": 5,
+        "mean_load_duration_ms": 6052.442339994013,
+        "mean_private_memory_mb": 731.9292652027027,
+        "peak_private_memory_mb": 747.7890625,
+        "last_successful_inference_utc": "2026-12-10T02:35:55.843342+00:00",
+        "last_failure_category": null
+      },
+      "qwen2.5:1.5b": {
+        "model_id": "qwen2.5:1.5b",
+        "total_requests": 11,
+        "completed_requests": 11,
+        "failed_requests": 0,
+        "timeout_requests": 0,
+        "operational_success_rate": 1.0,
+        "mean_observed_latency_ms": 1694.2756636258723,
+        "recent_latency_p50_ms": 1176.7948999768123,
+        "recent_latency_p95_ms": 3944.127800001297,
+        "recent_latency_count": 11,
+        "model_load_count": 2,
+        "mean_load_duration_ms": 6805.216399952769,
+        "mean_private_memory_mb": 1358.4992897727273,
+        "peak_private_memory_mb": 1383.77734375,
+        "last_successful_inference_utc": "2026-12-10T02:34:31.947096+00:00",
+        "last_failure_category": null
+      }
+    }
+  },
+  "plots": {
+    "accuracy_before_after": "results\\adaptive_smoke_v5\\plots\\adaptive_accuracy_before_after.png",
+    "adaptive_tradeoffs": "results\\adaptive_smoke_v5\\plots\\adaptive_tradeoffs.png",
+    "verification_and_attempts": "results\\adaptive_smoke_v5\\plots\\verification_and_attempts.png",
+    "cache_performance": "results\\adaptive_smoke_v5\\plots\\cache_performance_and_adversarial.png"
+  }
+}

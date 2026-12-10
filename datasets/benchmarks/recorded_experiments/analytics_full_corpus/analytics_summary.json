@@ -1,0 +1,292 @@
+{
+  "model_summaries": {
+    "qwen2.5:0.5b": {
+      "total_observations": 1017,
+      "completed_count": 1017,
+      "failed_count": 0,
+      "timeout_count": 0,
+      "evaluable_count": 1017,
+      "correct_count": 422,
+      "accuracy": 0.41494591937069814,
+      "accuracy_ci95_low": 0.38503899575432576,
+      "accuracy_ci95_high": 0.44549298883564403,
+      "end_to_end_success_rate": 1.0,
+      "failure_rate": 0.0,
+      "timeout_rate": 0.0,
+      "mean_latency_ms": 2059.784297739094,
+      "median_latency_ms": 339.9705000920221,
+      "p95_latency_ms": 5150.518959970203,
+      "latency_sample_count": 1017,
+      "mean_tokens_per_second": 50.4135340315757,
+      "mean_ttft_ms": 1141.001859883917,
+      "mean_sampled_peak_ram_mb": 11751.61068476524,
+      "max_sampled_peak_ram_mb": 13898.90625,
+      "by_category": {
+        "arithmetic_reasoning": {
+          "total": 105,
+          "evaluable": 105,
+          "correct": 11,
+          "accuracy": 0.10476190476190476,
+          "mean_latency_ms": 1786.2524562005308
+        },
+        "code_understanding": {
+          "total": 102,
+          "evaluable": 102,
+          "correct": 11,
+          "accuracy": 0.10784313725490197,
+          "mean_latency_ms": 849.5733078407105
+        },
+        "constraint_satisfaction": {
+          "total": 101,
+          "evaluable": 101,
+          "correct": 26,
+          "accuracy": 0.25742574257425743,
+          "mean_latency_ms": 1737.9194445490818
+        },
+        "information_extraction": {
+          "total": 105,
+          "evaluable": 105,
+          "correct": 57,
+          "accuracy": 0.5428571428571428,
+          "mean_latency_ms": 1519.0923219014492
+        },
+        "logical_reasoning": {
+          "total": 104,
+          "evaluable": 104,
+          "correct": 47,
+          "accuracy": 0.4519230769230769,
+          "mean_latency_ms": 881.9232451888428
+        },
+        "multi_step_problem_solving": {
+          "total": 97,
+          "evaluable": 97,
+          "correct": 0,
+          "accuracy": 0.0,
+          "mean_latency_ms": 7340.970851546969
+        },
+        "natural_language_inference": {
+          "total": 100,
+          "evaluable": 100,
+          "correct": 58,
+          "accuracy": 0.58,
+          "mean_latency_ms": 627.8672300104517
+        },
+        "reading_comprehension": {
+          "total": 100,
+          "evaluable": 100,
+          "correct": 55,
+          "accuracy": 0.55,
+          "mean_latency_ms": 1505.6861110031605
+        },
+        "structured_json_generation": {
+          "total": 98,
+          "evaluable": 98,
+          "correct": 97,
+          "accuracy": 0.9897959183673469,
+          "mean_latency_ms": 3873.362613255063
+        },
+        "text_classification": {
+          "total": 105,
+          "evaluable": 105,
+          "correct": 60,
+          "accuracy": 0.5714285714285714,
+          "mean_latency_ms": 845.8478809589343
+        }
+      },
+      "by_prompt_length": {
+        "long (>350 chars)": {
+          "count": 144,
+          "mean_latency_ms": 1165.8724291733556,
+          "accuracy": 0.3958333333333333
+        },
+        "medium (150-350 chars)": {
+          "count": 671,
+          "mean_latency_ms": 2397.263639344731,
+          "accuracy": 0.38002980625931443
+        },
+        "short (<150 chars)": {
+          "count": 202,
+          "mean_latency_ms": 1575.9955396008963,
+          "accuracy": 0.5445544554455446
+        }
+      }
+    },
+    "qwen2.5:1.5b": {
+      "total_observations": 1017,
+      "completed_count": 1017,
+      "failed_count": 0,
+      "timeout_count": 0,
+      "evaluable_count": 1017,
+      "correct_count": 545,
+      "accuracy": 0.5358898721730581,
+      "accuracy_ci95_low": 0.5051612944247573,
+      "accuracy_ci95_high": 0.566348330574851,
+      "end_to_end_success_rate": 1.0,
+      "failure_rate": 0.0,
+      "timeout_rate": 0.0,
+      "mean_latency_ms": 1052.1562789611917,
+      "median_latency_ms": 460.29610000550747,
+      "p95_latency_ms": 2607.5608599465263,
+      "latency_sample_count": 1017,
+      "mean_tokens_per_second": 33.881591832366496,
+      "mean_ttft_ms": 589.8482580132363,
+      "mean_sampled_peak_ram_mb": 12787.770775719027,
+      "max_sampled_peak_ram_mb": 13944.8515625,
+      "by_category": {
+        "arithmetic_reasoning": {
+          "total": 105,
+          "evaluable": 105,
+          "correct": 18,
+          "accuracy": 0.17142857142857143,
+          "mean_latency_ms": 982.5775504799649
+        },
+        "code_understanding": {
+          "total": 102,
+          "evaluable": 102,
+          "correct": 23,
+          "accuracy": 0.22549019607843138,
+          "mean_latency_ms": 748.8146402003408
+        },
+        "constraint_satisfaction": {
+          "total": 101,
+          "evaluable": 101,
+          "correct": 32,
+          "accuracy": 0.31683168316831684,
+          "mean_latency_ms": 918.7702455461063
+        },
+        "information_extraction": {
+          "total": 105,
+          "evaluable": 105,
+          "correct": 62,
+          "accuracy": 0.5904761904761905,
+          "mean_latency_ms": 1244.2738695280805
+        },
+        "logical_reasoning": {
+          "total": 104,
+          "evaluable": 104,
+          "correct": 65,
+          "accuracy": 0.625,
+          "mean_latency_ms": 814.2898298168662
+        },
+        "multi_step_problem_solving": {
+          "total": 97,
+          "evaluable": 97,
+          "correct": 8,
+          "accuracy": 0.08247422680412371,
+          "mean_latency_ms": 1722.6816226857877
+        },
+        "natural_language_inference": {
+          "total": 100,
+          "evaluable": 100,
+          "correct": 71,
+          "accuracy": 0.71,
+          "mean_latency_ms": 507.983754001325
+        },
+        "reading_comprehension": {
+          "total": 100,
+          "evaluable": 100,
+          "correct": 82,
+          "accuracy": 0.82,
+          "mean_latency_ms": 765.0075500016101
+        },
+        "structured_json_generation": {
+          "total": 98,
+          "evaluable": 98,
+          "correct": 98,
+          "accuracy": 1.0,
+          "mean_latency_ms": 2246.8239183701594
+        },
+        "text_classification": {
+          "total": 105,
+          "evaluable": 105,
+          "correct": 86,
+          "accuracy": 0.819047619047619,
+          "mean_latency_ms": 645.4715657147711
+        }
+      },
+      "by_prompt_length": {
+        "long (>350 chars)": {
+          "count": 144,
+          "mean_latency_ms": 810.8185173655834,
+          "accuracy": 0.6041666666666666
+        },
+        "medium (150-350 chars)": {
+          "count": 671,
+          "mean_latency_ms": 921.8140925515315,
+          "accuracy": 0.5022354694485842
+        },
+        "short (<150 chars)": {
+          "count": 202,
+          "mean_latency_ms": 1657.167391588169,
+          "accuracy": 0.599009900990099
+        }
+      }
+    }
+  },
+  "pareto_frontier_models": [
+    "qwen2.5:0.5b",
+    "qwen2.5:1.5b"
+  ],
+  "pairwise_disagreement": [
+    {
+      "model_a": "qwen2.5:0.5b",
+      "model_b": "qwen2.5:1.5b",
+      "comparable_queries": 1017,
+      "both_correct": 348,
+      "only_model_a_correct": 74,
+      "only_model_b_correct": 197,
+      "both_incorrect": 398,
+      "disagreement_rate": 0.2664700098328417,
+      "complementary_coverage": 0.6086529006882989
+    }
+  ],
+  "offline_oracle_upper_bound": {
+    "note": "Offline oracle upper bound using known experimental outcomes; NOT an implemented intelligent router.",
+    "comparable_queries": 1017,
+    "routable_queries": 619,
+    "abstain_none_correct_queries": 398,
+    "abstention_frequency": 0.3913470993117011,
+    "observed_correct_model_coverage": 0.6086529006882989,
+    "oracle_correct_response_coverage": 0.6086529006882989,
+    "full_workload_policy_accuracy": 0.6086529006882989,
+    "oracle_accuracy": 0.6086529006882989,
+    "oracle_answered_accuracy": 1.0,
+    "oracle_accuracy_ci95_low": 0.5783018497480028,
+    "oracle_accuracy_ci95_high": 0.6381861930590302,
+    "oracle_answered_query_mean_latency_ms": 659.2020694695275,
+    "oracle_answered_query_median_latency_ms": 376.8337999936193,
+    "oracle_attempted_query_mean_latency_ms": 562.1419514294973,
+    "oracle_attempted_query_median_latency_ms": 350.20919993985444,
+    "oracle_mean_latency_ms": 562.1419514294973,
+    "oracle_median_latency_ms": 350.20919993985444,
+    "oracle_selections_answered_only": {
+      "qwen2.5:1.5b": 270,
+      "qwen2.5:0.5b": 349
+    },
+    "oracle_selections_with_fallback": {
+      "qwen2.5:1.5b": 403,
+      "qwen2.5:0.5b": 614
+    },
+    "oracle_model_selections": {
+      "qwen2.5:1.5b": 403,
+      "qwen2.5:0.5b": 614
+    }
+  },
+  "corpus_category_distribution": {
+    "arithmetic_reasoning": 105,
+    "code_understanding": 102,
+    "constraint_satisfaction": 101,
+    "information_extraction": 105,
+    "logical_reasoning": 104,
+    "multi_step_problem_solving": 97,
+    "natural_language_inference": 100,
+    "reading_comprehension": 100,
+    "structured_json_generation": 98,
+    "text_classification": 105
+  },
+  "corpus_split_distribution": {
+    "test": 150,
+    "train": 717,
+    "validation": 150
+  }
+}

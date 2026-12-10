@@ -1,0 +1,13 @@
+{
+  "split": "validation",
+  "confusion_matrix": [
+    [
+      94,
+      47
+    ],
+    [
+      45,
+      114
+    ]
+  ]
+}

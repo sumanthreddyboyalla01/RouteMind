@@ -1,0 +1,28 @@
+{
+  "config_hash": "56cf22e82636096de3faa7a0",
+  "policies": [
+    "always_0.5b",
+    "always_1.5b",
+    "small_first_fallback",
+    "adaptive"
+  ],
+  "item_ids": [
+    "v5_arith_10",
+    "v5_code_07",
+    "v5_cls_02",
+    "v5_con_07",
+    "v5_ext_00",
+    "v5_log_01",
+    "v5_rc_07",
+    "v5_json_01",
+    "v5_open_07"
+  ],
+  "seed": 5505,
+  "timeout_seconds": 60.0,
+  "num_ctx": 1024,
+  "temperature": 0.0,
+  "stream": false,
+  "warm_embedding_cache": true,
+  "exact_cache_for_all": null,
+  "frozen_at_utc": "2026-12-10T02:33:14.176650+00:00"
+}

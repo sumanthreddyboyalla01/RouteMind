@@ -27,7 +27,7 @@ def create_app(
     app = FastAPI(
         title="RouteMind — Hardware-Aware Adaptive LLM Routing Engine",
         description="Local-first adaptive LLM routing, verification, caching, and resource optimization API.",
-        version="1.0.0",
+        version="1.0.1",
         docs_url="/api/docs",
         redoc_url="/api/redoc",
         openapi_url="/api/openapi.json",
@@ -40,7 +40,7 @@ def create_app(
         allow_origins=sorted(ALLOWED_LOCAL_ORIGINS),
         allow_credentials=False,
         allow_methods=["GET", "POST", "PATCH", "OPTIONS"],
-        allow_headers=["Content-Type", "Accept"],
+        allow_headers=["Content-Type", "Accept", "X-RouteMind-Token", "Authorization"],
     )
 
     @app.exception_handler(ValueError)
@@ -60,9 +60,14 @@ def create_app(
 
     # Same-origin production frontend serving when `frontend/dist` is built
     if frontend_dist_dir is not None and (frontend_dist_dir / "index.html").exists():
-        assets_dir = frontend_dist_dir / "assets"
-        if assets_dir.exists():
-            app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="frontend_assets")
+        for sub_name, mount_name in (
+            ("assets", "frontend_assets"),
+            ("screenshots", "frontend_screenshots"),
+            ("plots", "frontend_plots"),
+        ):
+            sub_dir = frontend_dist_dir / sub_name
+            if sub_dir.exists():
+                app.mount(f"/{sub_name}", StaticFiles(directory=str(sub_dir)), name=mount_name)
 
         index_html = frontend_dist_dir / "index.html"
 

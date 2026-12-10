@@ -1,0 +1,38 @@
+{
+  "policies": [
+    "always_0.5b",
+    "always_1.5b",
+    "query_length_heuristic",
+    "resident_first",
+    "small_first_same_retry",
+    "switching_aware_v2",
+    "neural_residency_fallback"
+  ],
+  "switches": [
+    0,
+    0,
+    18,
+    0,
+    0,
+    12,
+    17
+  ],
+  "recovered": [
+    0,
+    0,
+    0,
+    0,
+    8,
+    10,
+    6
+  ],
+  "damaged": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+  ]
+}

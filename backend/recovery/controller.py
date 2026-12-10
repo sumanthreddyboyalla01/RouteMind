@@ -28,6 +28,7 @@ class AttemptTelemetry(BaseModel):
     verification_scope: Optional[str] = None
     failure_categories: list[str] = Field(default_factory=list)
     error_type: Optional[str] = None
+    response_text: Optional[str] = None
 
 
 class RecoveryExecutionResult(BaseModel):
@@ -118,6 +119,7 @@ class FallbackController:
                 verification_status=init_ver.status,
                 verification_scope=init_ver.scope,
                 failure_categories=list(init_ver.failure_categories),
+                response_text=initial_text,
             )
         ]
 
@@ -299,6 +301,7 @@ class FallbackController:
                     verification_status=new_ver.status,
                     verification_scope=new_ver.scope,
                     failure_categories=list(new_ver.failure_categories),
+                    response_text=new_text,
                 )
             )
 

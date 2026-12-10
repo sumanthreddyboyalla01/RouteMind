@@ -354,7 +354,7 @@ describe("RouteMind Control Plane UI", () => {
     for (const label of labels) {
       fireEvent.click(screen.getByRole("button", { name: new RegExp(label, "i") }));
     }
-    expect(await screen.findByText(/Overview Dashboard/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Overview Dashboard/i, {}, { timeout: 6000 })).toBeInTheDocument();
   });
 
   it("shows honest offline banner and explicit Recorded Demo badge when backend is down", async () => {

@@ -1,0 +1,22 @@
+{
+  "provenance": "Phase 7 Final Independent Evaluation",
+  "policies": [
+    "always_0.5b",
+    "always_1.5b",
+    "query_length_heuristic",
+    "resident_first",
+    "small_first_same_retry",
+    "switching_aware_v2",
+    "neural_residency_fallback"
+  ],
+  "pure_llm_accuracy_pct": [
+    10.0,
+    38.89,
+    15.559999999999999,
+    10.0,
+    15.559999999999999,
+    17.78,
+    28.89
+  ],
+  "oracle_pct": 0.3889
+}

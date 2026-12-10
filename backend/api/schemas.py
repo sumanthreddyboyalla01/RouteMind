@@ -8,6 +8,8 @@ from typing import Any, Literal, Optional
 from pydantic import BaseModel, Field, field_validator
 
 from backend.orchestration.requests import VALID_LIVE_POLICIES
+from backend.verification.constraints import validate_constraints_dict
+from backend.verification.structured_json import validate_json_schema_spec
 
 _SAFE_ID_RE = re.compile(r"^[a-zA-Z0-9_.\-:]+$")
 
@@ -35,6 +37,18 @@ class GenerateRequest(BaseModel):
     allowed_labels: list[str] = Field(default_factory=list, max_length=32)
     expected_json_schema: Optional[dict[str, Any]] = None
     constraints: dict[str, Any] = Field(default_factory=dict)
+
+    @field_validator("constraints")
+    @classmethod
+    def _val_gen_constraints(cls, v: dict[str, Any]) -> dict[str, Any]:
+        return validate_constraints_dict(v)
+
+    @field_validator("expected_json_schema")
+    @classmethod
+    def _val_gen_schema(cls, v: Optional[dict[str, Any]]) -> Optional[dict[str, Any]]:
+        if v is not None:
+            validate_json_schema_spec(v)
+        return v
 
     @field_validator("policy")
     @classmethod
@@ -70,6 +84,18 @@ class VerifyCheckRequest(BaseModel):
     allowed_labels: list[str] = Field(default_factory=list, max_length=32)
     expected_json_schema: Optional[dict[str, Any]] = None
     constraints: dict[str, Any] = Field(default_factory=dict)
+
+    @field_validator("constraints")
+    @classmethod
+    def _val_ver_constraints(cls, v: dict[str, Any]) -> dict[str, Any]:
+        return validate_constraints_dict(v)
+
+    @field_validator("expected_json_schema")
+    @classmethod
+    def _val_ver_schema(cls, v: Optional[dict[str, Any]]) -> Optional[dict[str, Any]]:
+        if v is not None:
+            validate_json_schema_spec(v)
+        return v
 
 
 class ComparePoliciesRequest(BaseModel):

@@ -76,6 +76,51 @@ class LiveTelemetryRecord(BaseModel):
     opt_in_response_text: Optional[str] = None
 
 
+_REDACTED_TEXT = "[REDACTED_DEFAULT_PRIVACY]"
+_SENSITIVE_TELEMETRY_KEYS = frozenset(
+    {
+        "opt_in_query_text",
+        "opt_in_response_text",
+        "evidence",
+        "details",
+        "deterministic_answer",
+        "matched",
+        "ungrounded",
+        "conflicting_codes",
+        "expected_for_field",
+        "parsed_keys",
+        "prompt",
+        "response_text",
+        "source_text",
+        "system_prompt",
+        "conversation_context",
+        "raw_text",
+    }
+)
+
+
+def sanitize_telemetry_structure(val: Any) -> Any:
+    """Recursively strip nested user content, extraction values, and verifier evidence."""
+    if isinstance(val, dict):
+        cleaned: dict[str, Any] = {}
+        for k, v in val.items():
+            if str(k) in _SENSITIVE_TELEMETRY_KEYS:
+                continue
+            cleaned[k] = sanitize_telemetry_structure(v)
+        return cleaned
+    if isinstance(val, list):
+        return [sanitize_telemetry_structure(x) for x in val]
+    return val
+
+
+def _sanitize_recovery_reason(reason: Optional[str]) -> Optional[str]:
+    if not reason:
+        return reason
+    # Strip parenthetical constraint/evidence details that might echo user text cleanly
+    head = reason.split("(", 1)[0].strip()
+    return head[:120] if head else "recovery_applied"
+
+
 class LiveTelemetryLogger:
     """Appends structured JSONL live request telemetry atomically and thread-safely."""
 
@@ -83,10 +128,12 @@ class LiveTelemetryLogger:
         self,
         log_path: Path = Path("results/live_telemetry.jsonl"),
         log_content: bool = False,
+        max_log_bytes: int = 16 * 1024 * 1024,
     ) -> None:
         self.log_path = Path(log_path)
         self.log_path.parent.mkdir(parents=True, exist_ok=True)
         self.log_content = bool(log_content)
+        self.max_log_bytes = max(65_536, int(max_log_bytes))
         self._lock = threading.Lock()
 
     def build_record(
@@ -151,11 +198,23 @@ class LiveTelemetryLogger:
             final_selected_model=response.selected_model,
             final_source=response.final_source,
             attempt_count=response.attempt_count,
-            attempts=response.attempts,
+            attempts=(response.attempts if self.log_content else sanitize_telemetry_structure(response.attempts)),
             recovery_action=response.recovery_action,
-            recovery_reason=response.recovery_reason,
-            initial_verification=response.initial_verification,
-            final_verification=response.final_verification,
+            recovery_reason=(
+                response.recovery_reason
+                if self.log_content
+                else _sanitize_recovery_reason(response.recovery_reason)
+            ),
+            initial_verification=(
+                response.initial_verification
+                if self.log_content
+                else sanitize_telemetry_structure(response.initial_verification)
+            ),
+            final_verification=(
+                response.final_verification
+                if self.log_content
+                else sanitize_telemetry_structure(response.final_verification)
+            ),
             verification_scope=(
                 (response.final_verification or {}).get("scope")
                 if response.final_verification
@@ -173,6 +232,16 @@ class LiveTelemetryLogger:
             opt_in_response_text=response.text if self.log_content else None,
         )
 
+    def _rotate_if_oversized_locked(self) -> None:
+        try:
+            if self.log_path.exists() and self.log_path.stat().st_size >= self.max_log_bytes:
+                rotated = self.log_path.with_suffix(".jsonl.1")
+                if rotated.exists():
+                    rotated.unlink()
+                self.log_path.replace(rotated)
+        except OSError:
+            pass
+
     def log(
         self,
         request: OrchestrationRequest,
@@ -181,6 +250,7 @@ class LiveTelemetryLogger:
         record = self.build_record(request, response)
         line = record.model_dump_json() + "\n"
         with self._lock:
+            self._rotate_if_oversized_locked()
             with self.log_path.open("a", encoding="utf-8") as handle:
                 handle.write(line)
                 handle.flush()

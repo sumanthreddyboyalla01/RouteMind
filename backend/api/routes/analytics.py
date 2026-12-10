@@ -6,7 +6,7 @@ import csv
 import io
 import json
 import statistics
-from collections import Counter
+from collections import Counter, deque
 from pathlib import Path
 from typing import Any, Optional
 
@@ -14,29 +14,45 @@ from fastapi import APIRouter, Depends, Query
 from fastapi.responses import Response
 
 from backend.api.dependencies import get_orchestrator
+from backend.monitoring.telemetry import sanitize_telemetry_structure
 from backend.orchestration.orchestrator import InferenceOrchestrator
 from benchmarks.reporting import compute_percentile
 
 router = APIRouter(prefix="/analytics", tags=["analytics"])
 
 _SENSITIVE_FIELDS = frozenset({"opt_in_query_text", "opt_in_response_text"})
+_MAX_ANALYTICS_RECORDS = 10_000
 
 
-def _load_sanitized_records(telemetry_path: Optional[Path]) -> list[dict[str, Any]]:
+def _csv_safe_cell(val: Any) -> Any:
+    """Prevent spreadsheet formula injection in exported CSV cells cleanly."""
+    if val is None or isinstance(val, (int, float, bool)):
+        return val
+    s = str(val)
+    if s and s[0] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + s
+    return s
+
+
+def _load_sanitized_records(telemetry_path: Optional[Path], limit: int = _MAX_ANALYTICS_RECORDS) -> list[dict[str, Any]]:
     if telemetry_path is None or not telemetry_path.exists():
         return []
-    out: list[dict[str, Any]] = []
-    for line in telemetry_path.read_text(encoding="utf-8").splitlines():
-        if not line.strip():
-            continue
-        try:
-            obj = json.loads(line)
-            for k in _SENSITIVE_FIELDS:
-                obj.pop(k, None)
-            out.append(obj)
-        except Exception:
-            continue
-    return out
+    ring: deque[dict[str, Any]] = deque(maxlen=max(1, int(limit)))
+    try:
+        with telemetry_path.open("r", encoding="utf-8", errors="replace") as handle:
+            for line in handle:
+                if not line.strip():
+                    continue
+                try:
+                    obj = json.loads(line)
+                    for k in _SENSITIVE_FIELDS:
+                        obj.pop(k, None)
+                    ring.append(sanitize_telemetry_structure(obj))
+                except Exception:
+                    continue
+    except OSError:
+        return []
+    return list(ring)
 
 
 def _filter_records(
@@ -276,7 +292,7 @@ def analytics_export(
     writer = csv.DictWriter(buf, fieldnames=cols)
     writer.writeheader()
     for r in recs:
-        writer.writerow({c: r.get(c) for c in cols})
+        writer.writerow({c: _csv_safe_cell(r.get(c)) for c in cols})
     return Response(
         content=buf.getvalue(),
         media_type="text/csv",

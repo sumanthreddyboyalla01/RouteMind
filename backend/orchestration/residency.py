@@ -70,8 +70,11 @@ class ModelResidencyManager:
         self.idle_unload_seconds = max(1.0, float(idle_unload_seconds))
         self.single_resident_preference = bool(single_resident_preference)
 
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
+        self._cond = threading.Condition(self._lock)
         self._active_counts: dict[str, int] = {}
+        self._unloading: set[str] = set()
+        self._loading: set[str] = set()
         self._loaded_since_mono: dict[str, float] = {}
         self._last_used_mono: dict[str, float] = {}
         self._events: list[ResidencyEvent] = []
@@ -103,7 +106,13 @@ class ModelResidencyManager:
     @contextmanager
     def active_session(self, model_id: str) -> Iterator[None]:
         """Hold explicit ownership over a model so concurrent callers cannot unload it mid-inference."""
-        with self._lock:
+        with self._cond:
+            deadline_wait = time.monotonic() + 10.0
+            while model_id in self._unloading:
+                rem = deadline_wait - time.monotonic()
+                if rem <= 0:
+                    raise RuntimeError(f"Timed out waiting for unload of '{model_id}' to finish.")
+                self._cond.wait(timeout=min(0.25, rem))
             self._active_counts[model_id] = self._active_counts.get(model_id, 0) + 1
             now = time.monotonic()
             self._loaded_since_mono.setdefault(model_id, now)
@@ -111,13 +120,14 @@ class ModelResidencyManager:
         try:
             yield
         finally:
-            with self._lock:
+            with self._cond:
                 cur = self._active_counts.get(model_id, 0)
                 if cur <= 1:
                     self._active_counts.pop(model_id, None)
                 else:
                     self._active_counts[model_id] = cur - 1
                 self._last_used_mono[model_id] = time.monotonic()
+                self._cond.notify_all()
 
     def estimate_switch_cost_ms(
         self,
@@ -146,18 +156,23 @@ class ModelResidencyManager:
         return est_load + est_unload, hysteresis_bonus
 
     def safe_unload(self, model_id: str, reason: str = "requested") -> bool:
-        """Unload model cleanly ONLY if zero active generation sessions own it."""
+        """Unload model atomically ONLY if zero active/loading/unloading sessions own it."""
         t0 = time.perf_counter()
-        with self._lock:
-            if self._active_counts.get(model_id, 0) > 0:
+        with self._cond:
+            if (
+                self._active_counts.get(model_id, 0) > 0
+                or model_id in self._unloading
+                or model_id in self._loading
+            ):
                 self._record_event(
                     "unload_blocked_active",
                     model_id,
                     0.0,
                     False,
-                    f"Cannot unload active generating model: {reason}",
+                    f"Cannot unload active or transitioning model: {reason}",
                 )
                 return False
+            self._unloading.add(model_id)
 
         ok = False
         try:
@@ -165,13 +180,15 @@ class ModelResidencyManager:
         except Exception as exc:
             logger.warning("Unload error for %s: %s", model_id, exc)
             ok = False
-
-        dur_ms = (time.perf_counter() - t0) * 1000.0
-        with self._lock:
-            if ok:
-                self._loaded_since_mono.pop(model_id, None)
-                self._last_used_mono.pop(model_id, None)
-            self._record_event("unload", model_id, dur_ms, ok, reason)
+        finally:
+            dur_ms = (time.perf_counter() - t0) * 1000.0
+            with self._cond:
+                self._unloading.discard(model_id)
+                if ok:
+                    self._loaded_since_mono.pop(model_id, None)
+                    self._last_used_mono.pop(model_id, None)
+                self._record_event("unload", model_id, dur_ms, ok, reason)
+                self._cond.notify_all()
         self._registry.mark_loaded(model_id, not ok)
         self._hardware._profiler.invalidate_pid_cache()
         self._hardware.invalidate_cache()
@@ -269,6 +286,23 @@ class ModelResidencyManager:
             )
 
         deadline.require_remaining("model_load", min_needed_s=0.5)
+        with self._cond:
+            wait_dl = time.monotonic() + 10.0
+            while target_model in self._unloading or target_model in self._loading:
+                rem = wait_dl - time.monotonic()
+                if rem <= 0:
+                    return ResidencyTransitionResult(
+                        model_id=target_model,
+                        ready=False,
+                        switched_model=switched,
+                        unloaded_models=unloaded,
+                        was_already_resident=False,
+                        switch_overhead_ms=(time.perf_counter() - t0) * 1000.0,
+                        reason=f"Concurrent transition timeout for '{target_model}'.",
+                        warnings=warnings,
+                    )
+                self._cond.wait(timeout=min(0.25, rem))
+            self._loading.add(target_model)
         try:
             load_meta = self._engine.load_model(
                 model_name=target_model,
@@ -279,7 +313,7 @@ class ModelResidencyManager:
             self._registry.mark_loaded(target_model, True, load_duration_ms=wall_ms)
             self._hardware._profiler.invalidate_pid_cache()
             self._hardware.invalidate_cache()
-            with self._lock:
+            with self._cond:
                 now = time.monotonic()
                 self._loaded_since_mono[target_model] = now
                 self._last_used_mono[target_model] = now
@@ -297,7 +331,7 @@ class ModelResidencyManager:
             )
         except Exception as exc:
             wall_ms = (time.perf_counter() - t0) * 1000.0
-            with self._lock:
+            with self._cond:
                 self._record_event("load", target_model, wall_ms, False, str(exc))
             return ResidencyTransitionResult(
                 model_id=target_model,
@@ -309,3 +343,7 @@ class ModelResidencyManager:
                 reason=f"Model load failed: {exc}",
                 warnings=warnings,
             )
+        finally:
+            with self._cond:
+                self._loading.discard(target_model)
+                self._cond.notify_all()

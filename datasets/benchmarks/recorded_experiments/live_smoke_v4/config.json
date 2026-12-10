@@ -1,0 +1,32 @@
+{
+  "config_hash": "ee8c812a409c0f0057c7fe22",
+  "policies": [
+    "always_0.5b",
+    "always_1.5b",
+    "query_length_heuristic",
+    "resource_aware_heuristic",
+    "balanced",
+    "latency_first",
+    "memory_first",
+    "switching_aware"
+  ],
+  "item_ids": [
+    "live_rc_002",
+    "live_rc_001",
+    "live_cls_001",
+    "live_rc_005",
+    "live_rc_003",
+    "live_ext_001",
+    "live_rc_004",
+    "live_json_001",
+    "live_arith_001",
+    "live_logic_001"
+  ],
+  "num_ctx": 1024,
+  "temperature": 0.0,
+  "stream": true,
+  "timeout_seconds": 60.0,
+  "seed": 7777,
+  "use_embedding_cache": true,
+  "created_at_utc": "2026-12-10T01:45:40.709905+00:00"
+}

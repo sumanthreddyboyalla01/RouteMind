@@ -1,7 +1,7 @@
 {
   "name": "routemind-frontend",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.0.1",
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5173 --strictPort",
@@ -34,7 +34,7 @@
     "typescript": "^5.8.3",
     "typescript-eslint": "^8.29.1",
     "vite": "^6.3.2",
-    "vitest": "^3.1.2"
+    "vitest": "^5.1.2"
   },
   "overrides": {
     "rollup": "npm:@rollup/wasm-node@^4.70.2"

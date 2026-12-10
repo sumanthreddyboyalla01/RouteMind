@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 import random
 import statistics
-from typing import Any, Sequence
+from typing import Any, Optional, Sequence
 
 
 def wilson_ci(k: int, n: int, z: float = 1.959963984540054) -> tuple[float, float]:
@@ -37,8 +37,37 @@ def paired_bootstrap_diff_ci(
     pairs: Sequence[tuple[float, float]],
     n_boot: int = 2000,
     seed: int = 7007,
+    cluster_ids: Optional[Sequence[str]] = None,
 ) -> dict[str, Any]:
-    """Compute paired bootstrap 95% CI on mean(A - B) over matched items."""
+    """Compute paired (or cluster-grouped) bootstrap 95% CI on mean(A - B) over matched items."""
+    if cluster_ids is not None and len(cluster_ids) == len(pairs):
+        valid_pairs = [(float(a), float(b), str(cid)) for (a, b), cid in zip(pairs, cluster_ids) if a is not None and b is not None]
+        n = len(valid_pairs)
+        if n == 0:
+            return {"n": 0, "clusters": 0, "mean_diff": None, "ci95": [None, None]}
+        clusters: dict[str, list[float]] = {}
+        for a, b, cid in valid_pairs:
+            clusters.setdefault(cid, []).append(a - b)
+        c_keys = list(clusters.keys())
+        nc = len(c_keys)
+        obs_diff = statistics.mean(a - b for a, b, _ in valid_pairs)
+        rng = random.Random(seed)
+        boot_means: list[float] = []
+        for _ in range(n_boot):
+            drawn = [clusters[c_keys[rng.randrange(nc)]] for _ in range(nc)]
+            flat = [d for grp in drawn for d in grp]
+            boot_means.append(statistics.mean(flat))
+        boot_means.sort()
+        lo = boot_means[int(0.025 * (n_boot - 1))]
+        hi = boot_means[int(0.975 * (n_boot - 1))]
+        return {
+            "n": n,
+            "clusters": nc,
+            "clustered_bootstrap": True,
+            "mean_diff": round(obs_diff, 3),
+            "ci95": [round(lo, 3), round(hi, 3)],
+        }
+
     valid = [(float(a), float(b)) for a, b in pairs if a is not None and b is not None]
     n = len(valid)
     if n == 0:
@@ -46,7 +75,7 @@ def paired_bootstrap_diff_ci(
     diffs = [a - b for a, b in valid]
     obs_diff = statistics.mean(diffs)
     rng = random.Random(seed)
-    boot_means: list[float] = []
+    boot_means = []
     for _ in range(n_boot):
         sample = [diffs[rng.randrange(n)] for _ in range(n)]
         boot_means.append(statistics.mean(sample))
@@ -65,6 +94,7 @@ def paired_accuracy_non_inferiority(
     margin: float = -0.05,
     n_boot: int = 2000,
     seed: int = 7007,
+    cluster_ids: Optional[Sequence[str]] = None,
 ) -> dict[str, Any]:
     """Evaluate paired difference (cand - ref) against pre-registered non-inferiority margin."""
     n = len(pairs_correct_cand_vs_ref)
@@ -74,14 +104,27 @@ def paired_accuracy_non_inferiority(
     delta = statistics.mean(diffs)
     rng = random.Random(seed)
     boots: list[float] = []
-    for _ in range(n_boot):
-        sample = [diffs[rng.randrange(n)] for _ in range(n)]
-        boots.append(statistics.mean(sample))
+    clusters_count: Optional[int] = None
+    if cluster_ids is not None and len(cluster_ids) == n:
+        grp: dict[str, list[float]] = {}
+        for d, cid in zip(diffs, cluster_ids):
+            grp.setdefault(str(cid), []).append(d)
+        c_keys = list(grp.keys())
+        clusters_count = len(c_keys)
+        for _ in range(n_boot):
+            drawn = [v for _i in range(clusters_count) for v in grp[c_keys[rng.randrange(clusters_count)]]]
+            boots.append(statistics.mean(drawn))
+    else:
+        for _ in range(n_boot):
+            sample = [diffs[rng.randrange(n)] for _ in range(n)]
+            boots.append(statistics.mean(sample))
     boots.sort()
     lo = boots[int(0.025 * (n_boot - 1))]
     hi = boots[int(0.975 * (n_boot - 1))]
     return {
         "n": n,
+        "clusters": clusters_count,
+        "clustered_bootstrap": clusters_count is not None,
         "margin_pp": round(margin * 100.0, 2),
         "delta_pp": round(delta * 100.0, 2),
         "ci95_pp": [round(lo * 100.0, 2), round(hi * 100.0, 2)],

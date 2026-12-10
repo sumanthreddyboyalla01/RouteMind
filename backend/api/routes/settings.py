@@ -6,7 +6,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends
 
-from backend.api.dependencies import apply_runtime_settings, get_orchestrator, get_settings_store
+from backend.api.dependencies import apply_runtime_settings, get_orchestrator, get_settings_store, require_local_admin_token
 from backend.api.lifespan import SettingsStore
 from backend.api.schemas import SettingsPatchRequest
 from backend.orchestration.orchestrator import InferenceOrchestrator
@@ -34,6 +34,7 @@ def patch_settings(
     patch: SettingsPatchRequest,
     store: SettingsStore = Depends(get_settings_store),
     orch: InferenceOrchestrator = Depends(get_orchestrator),
+    _auth: str = Depends(require_local_admin_token),
 ) -> dict[str, Any]:
     updated = store.update(patch)
     apply_runtime_settings(orch, store)
@@ -44,6 +45,7 @@ def patch_settings(
 def reset_settings(
     store: SettingsStore = Depends(get_settings_store),
     orch: InferenceOrchestrator = Depends(get_orchestrator),
+    _auth: str = Depends(require_local_admin_token),
 ) -> dict[str, Any]:
     reset_val = store.reset()
     apply_runtime_settings(orch, store)

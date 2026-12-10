@@ -6,7 +6,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from backend.api.dependencies import get_orchestrator
+from backend.api.dependencies import get_orchestrator, require_local_admin_token
 from backend.api.schemas import validate_safe_identifier
 from backend.orchestration.deadlines import RequestDeadline
 from backend.orchestration.orchestrator import InferenceOrchestrator
@@ -66,7 +66,11 @@ def get_model(model_id: str, orch: InferenceOrchestrator = Depends(get_orchestra
 
 
 @router.post("/{model_id}/load")
-def load_model(model_id: str, orch: InferenceOrchestrator = Depends(get_orchestrator)) -> dict[str, Any]:
+def load_model(
+    model_id: str,
+    orch: InferenceOrchestrator = Depends(get_orchestrator),
+    _auth: str = Depends(require_local_admin_token),
+) -> dict[str, Any]:
     try:
         safe_id = validate_safe_identifier(model_id, "model_id")
     except ValueError as exc:
@@ -81,6 +85,12 @@ def load_model(model_id: str, orch: InferenceOrchestrator = Depends(get_orchestr
             detail=f"Model '{safe_id}' is excluded from default routing/loading due to memory safety policy.",
         )
 
+    if orch.scheduler.stats().get("active_requests", 0) > 0:
+        raise HTTPException(
+            status_code=409,
+            detail="Scheduler currently has active inference execution; retry manual model load when idle.",
+        )
+
     dl = RequestDeadline.start(60.0)
     res = orch.residency.prepare_model(target_model=safe_id, num_ctx=1024, keep_alive="5m", deadline=dl)
     if not res.ready:
@@ -89,13 +99,17 @@ def load_model(model_id: str, orch: InferenceOrchestrator = Depends(get_orchestr
 
 
 @router.post("/{model_id}/unload")
-def unload_model(model_id: str, orch: InferenceOrchestrator = Depends(get_orchestrator)) -> dict[str, Any]:
+def unload_model(
+    model_id: str,
+    orch: InferenceOrchestrator = Depends(get_orchestrator),
+    _auth: str = Depends(require_local_admin_token),
+) -> dict[str, Any]:
     try:
         safe_id = validate_safe_identifier(model_id, "model_id")
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-    if orch.residency.is_model_active(safe_id):
+    if orch.residency.is_model_active(safe_id) or orch.scheduler.stats().get("active_requests", 0) > 0:
         raise HTTPException(
             status_code=409,
             detail=f"Cannot unload '{safe_id}' while an inference request is actively running on it.",

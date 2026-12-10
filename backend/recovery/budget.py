@@ -134,4 +134,6 @@ class RecoveryBudget:
 
     def next_token_limit(self, requested_max_tokens: int) -> int:
         rem = self.remaining_tokens()
-        return max(8, min(int(requested_max_tokens), rem))
+        if rem <= 0:
+            return 0
+        return max(1, min(int(requested_max_tokens), rem))

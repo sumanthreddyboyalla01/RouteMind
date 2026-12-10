@@ -11,7 +11,7 @@ from contextlib import closing
 from pathlib import Path
 from typing import Any, Optional
 
-CACHE_SCHEMA_VERSION = "routemind_resp_cache_v1"
+CACHE_SCHEMA_VERSION = "routemind_resp_cache_v2"
 
 
 class SQLiteCacheStore:
@@ -146,7 +146,12 @@ class SQLiteCacheStore:
                         total_b -= int(old_b)
                 conn.commit()
 
-    def get(self, key: str, now_ts: Optional[float] = None) -> Optional[tuple[dict[str, Any], str]]:
+    def get(
+        self,
+        key: str,
+        now_ts: Optional[float] = None,
+        allow_persistent_reads: bool = True,
+    ) -> Optional[tuple[dict[str, Any], str]]:
         """Return (payload, tier) where tier is 'memory' or 'sqlite', or None if miss/expired."""
         now = time.time() if now_ts is None else float(now_ts)
         with self._lock:
@@ -157,6 +162,9 @@ class SQLiteCacheStore:
                 else:
                     self._mem_lru.move_to_end(key)
                     return mem, "memory"
+
+            if not allow_persistent_reads:
+                return None
 
             with closing(self._connect()) as conn:
                 row = conn.execute(
@@ -180,7 +188,14 @@ class SQLiteCacheStore:
                 self.put_memory_only(key, payload, float(exp_at))
                 return payload, "sqlite"
 
-    def list_valid_persistent(self, namespace: Optional[str] = None, now_ts: Optional[float] = None) -> list[dict[str, Any]]:
+    def list_valid_persistent(
+        self,
+        namespace: Optional[str] = None,
+        now_ts: Optional[float] = None,
+        allow_persistent_reads: bool = True,
+    ) -> list[dict[str, Any]]:
+        if not allow_persistent_reads:
+            return []
         now = time.time() if now_ts is None else float(now_ts)
         with self._lock:
             self.purge_expired(now_ts=now)

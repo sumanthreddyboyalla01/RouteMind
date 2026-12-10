@@ -1,0 +1,195 @@
+{
+  "split": "validation",
+  "ablations": [
+    {
+      "ablation": "lexical_only_plus_cand",
+      "active_groups": [
+        "lexical",
+        "candidate"
+      ],
+      "loss_weights": {
+        "quality": 1.0,
+        "latency": 0.5,
+        "memory": 0.5,
+        "latency_offset": 0.0,
+        "latency_scale": 1.0,
+        "memory_offset_mb": 0.0,
+        "memory_scale_mb": 500.0,
+        "huber_beta_latency": 0.5,
+        "huber_beta_memory_scaled": 0.5
+      },
+      "input_dim": 30,
+      "params": 6467,
+      "roc_auc": 0.7267496320085642,
+      "ece": 0.10078690982282312,
+      "latency_mae_ms": 222.42092040644872,
+      "memory_mae_mb": 91.02406311035156,
+      "e2e_accuracy_no_abstain": 0.58,
+      "mean_selected_latency_ms": 707.489887491862,
+      "mean_selected_memory_mb": 1400.7517708333332,
+      "model_selections": {
+        "qwen2.5:1.5b": 134,
+        "qwen2.5:0.5b": 16
+      }
+    },
+    {
+      "ablation": "semantic_only_plus_cand",
+      "active_groups": [
+        "semantic",
+        "candidate"
+      ],
+      "loss_weights": {
+        "quality": 1.0,
+        "latency": 0.5,
+        "memory": 0.5,
+        "latency_offset": 0.0,
+        "latency_scale": 1.0,
+        "memory_offset_mb": 0.0,
+        "memory_scale_mb": 500.0,
+        "huber_beta_latency": 0.5,
+        "huber_beta_memory_scaled": 0.5
+      },
+      "input_dim": 395,
+      "params": 29827,
+      "roc_auc": 0.7722913600071369,
+      "ece": 0.08805090178173508,
+      "latency_mae_ms": 226.89188749160613,
+      "memory_mae_mb": 77.58132364908855,
+      "e2e_accuracy_no_abstain": 0.5666666666666667,
+      "mean_selected_latency_ms": 597.1070538330079,
+      "mean_selected_memory_mb": 1412.993984375,
+      "model_selections": {
+        "qwen2.5:1.5b": 137,
+        "qwen2.5:0.5b": 13
+      }
+    },
+    {
+      "ablation": "lexical_semantic_cand",
+      "active_groups": [
+        "lexical",
+        "semantic",
+        "candidate"
+      ],
+      "loss_weights": {
+        "quality": 1.0,
+        "latency": 0.5,
+        "memory": 0.5,
+        "latency_offset": 0.0,
+        "latency_scale": 1.0,
+        "memory_offset_mb": 0.0,
+        "memory_scale_mb": 500.0,
+        "huber_beta_latency": 0.5,
+        "huber_beta_memory_scaled": 0.5
+      },
+      "input_dim": 414,
+      "params": 31043,
+      "roc_auc": 0.7405771889914805,
+      "ece": 0.07565624732334185,
+      "latency_mae_ms": 233.52213676219836,
+      "memory_mae_mb": 98.71448120117188,
+      "e2e_accuracy_no_abstain": 0.5733333333333334,
+      "mean_selected_latency_ms": 724.1959633382162,
+      "mean_selected_memory_mb": 1471.1869270833333,
+      "model_selections": {
+        "qwen2.5:1.5b": 150
+      }
+    },
+    {
+      "ablation": "single_task_quality_only",
+      "active_groups": [
+        "lexical",
+        "semantic",
+        "hardware",
+        "candidate"
+      ],
+      "loss_weights": {
+        "quality": 1.0,
+        "latency": 0.0,
+        "memory": 0.0,
+        "latency_offset": 0.0,
+        "latency_scale": 1.0,
+        "memory_offset_mb": 0.0,
+        "memory_scale_mb": 500.0,
+        "huber_beta_latency": 0.5,
+        "huber_beta_memory_scaled": 0.5
+      },
+      "input_dim": 424,
+      "params": 31683,
+      "roc_auc": 0.7322806548017307,
+      "ece": 0.07104079322324519,
+      "latency_mae_ms": 398.6548128791336,
+      "memory_mae_mb": 335.3360420735677,
+      "e2e_accuracy_no_abstain": 0.5733333333333334,
+      "mean_selected_latency_ms": 724.1959633382162,
+      "mean_selected_memory_mb": 1471.1869270833333,
+      "model_selections": {
+        "qwen2.5:1.5b": 150
+      }
+    },
+    {
+      "ablation": "all_features_multitask",
+      "active_groups": [
+        "lexical",
+        "semantic",
+        "hardware",
+        "candidate"
+      ],
+      "loss_weights": {
+        "quality": 1.0,
+        "latency": 0.5,
+        "memory": 0.5,
+        "latency_offset": 0.0,
+        "latency_scale": 1.0,
+        "memory_offset_mb": 0.0,
+        "memory_scale_mb": 500.0,
+        "huber_beta_latency": 0.5,
+        "huber_beta_memory_scaled": 0.5
+      },
+      "input_dim": 424,
+      "params": 31683,
+      "roc_auc": 0.7577947276863375,
+      "ece": 0.07948602753681404,
+      "latency_mae_ms": 203.93998910172834,
+      "memory_mae_mb": 108.51380839029947,
+      "e2e_accuracy_no_abstain": 0.5733333333333334,
+      "mean_selected_latency_ms": 724.1959633382162,
+      "mean_selected_memory_mb": 1471.1869270833333,
+      "model_selections": {
+        "qwen2.5:1.5b": 150
+      }
+    },
+    {
+      "ablation": "tfidf_svd_64_multitask",
+      "active_groups": [
+        "lexical",
+        "semantic",
+        "hardware",
+        "candidate"
+      ],
+      "loss_weights": {
+        "quality": 1.0,
+        "latency": 0.5,
+        "memory": 0.5,
+        "latency_offset": 0.0,
+        "latency_scale": 1.0,
+        "memory_offset_mb": 0.0,
+        "memory_scale_mb": 500.0,
+        "huber_beta_latency": 0.5,
+        "huber_beta_memory_scaled": 0.5
+      },
+      "input_dim": 104,
+      "params": 11203,
+      "roc_auc": 0.7253668763102725,
+      "ece": 0.07590241717775055,
+      "latency_mae_ms": 228.0186250533883,
+      "memory_mae_mb": 94.21955729166666,
+      "e2e_accuracy_no_abstain": 0.58,
+      "mean_selected_latency_ms": 571.7054969278971,
+      "mean_selected_memory_mb": 1328.896015625,
+      "model_selections": {
+        "qwen2.5:1.5b": 118,
+        "qwen2.5:0.5b": 32
+      }
+    }
+  ]
+}

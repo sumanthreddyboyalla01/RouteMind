@@ -14,6 +14,7 @@ The following corpora contain 100% deterministically generated synthetic prompts
 | `datasets/benchmarks/live_eval_v4.jsonl` | `live_eval_v4` | `30` | **MIT** |
 | `datasets/benchmarks/adaptive_v5_*.jsonl` | `adaptive_v5.0.0` | `120` | **MIT** |
 | `datasets/benchmarks/routemind_final_v7_*.jsonl` | `routemind_final_v7` | `300` | **MIT** |
+| `datasets/benchmarks/recorded_experiments/` | `Phase 1–7 Snapshots` | Sanitized summaries & plots | **MIT** |
 | `datasets/benchmarks/public_benchmark_bundle.json` | `v1.0.0-rc.1` | Aggregate summaries | **MIT** |
 
 ---

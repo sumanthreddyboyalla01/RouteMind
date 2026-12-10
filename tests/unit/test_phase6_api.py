@@ -154,8 +154,10 @@ def test_api_health_models_hardware_and_4b_exclusion(tmp_path: Path) -> None:
             mids = {m["model_id"]: m for m in r_m.json()["models"]}
             assert "qwen3.5:4b" in mids and mids["qwen3.5:4b"]["excluded_by_policy"] is True
 
-            # Refuses loading excluded 4B model!
-            r_4b = client.post("/api/v1/models/qwen3.5:4b/load")
+            # Refuses loading excluded 4B model cleanly when authorized!
+            tok = client.get("/api/v1/auth/session").json()["token"]
+            auth_h = {"X-RouteMind-Token": tok}
+            r_4b = client.post("/api/v1/models/qwen3.5:4b/load", headers=auth_h)
             assert r_4b.status_code == 403
 
             # Empty analytics state cleanly returns empty=True
@@ -204,7 +206,8 @@ def test_api_generate_stream_verify_explain_and_cache(tmp_path: Path) -> None:
             r_cs = client.get("/api/v1/cache/status")
             assert r_cs.status_code == 200
             assert r_cs.json()["exact_cache"]["persist_response_content"] is False
-            r_cc = client.post("/api/v1/cache/clear", json={"target": "exact"})
+            tok = client.get("/api/v1/auth/session").json()["token"]
+            r_cc = client.post("/api/v1/cache/clear", json={"target": "exact"}, headers={"X-RouteMind-Token": tok})
             assert r_cc.status_code == 200
 
             # SSE streaming emits genuine typed lifecycle events ending with request.completed
@@ -275,8 +278,13 @@ def test_api_security_offline_503_path_traversal_origin_and_size_limits(tmp_path
             )
             assert r_big.status_code == 413
 
-            # Invalid settings policy rejected with HTTP 422
-            r_bad_set = client.patch("/api/v1/settings", json={"default_timeout_seconds": 99999.0})
+            # Invalid settings policy rejected with HTTP 422 when authorized
+            tok = client.get("/api/v1/auth/session").json()["token"]
+            r_bad_set = client.patch(
+                "/api/v1/settings",
+                json={"default_timeout_seconds": 99999.0},
+                headers={"X-RouteMind-Token": tok},
+            )
             assert r_bad_set.status_code == 422
 
             # Cancel endpoint validates IDs safely

@@ -6,7 +6,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends
 
-from backend.api.dependencies import get_orchestrator
+from backend.api.dependencies import get_orchestrator, require_local_admin_token
 from backend.api.schemas import CacheClearRequest
 from backend.orchestration.orchestrator import InferenceOrchestrator
 
@@ -22,6 +22,7 @@ def cache_status(orch: InferenceOrchestrator = Depends(get_orchestrator)) -> dic
 def cache_clear(
     body: CacheClearRequest,
     orch: InferenceOrchestrator = Depends(get_orchestrator),
+    _auth: str = Depends(require_local_admin_token),
 ) -> dict[str, Any]:
     exact_c = 0
     sem_c = 0

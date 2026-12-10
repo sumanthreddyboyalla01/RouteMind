@@ -99,12 +99,43 @@ def _extract_numeric_value(text: str) -> Optional[float]:
     return None
 
 
+_EVAL_NEGATION_RE = re.compile(
+    r"\b(?:not|never|no|neither|nor|isn['’]t|aren['’]t|wasn['’]t|cannot|can['’]t|won['’]t|incorrect|wrong|false)\b|!=",
+    re.I,
+)
+_EVAL_DISJUNCTION_RE = re.compile(
+    r"\b(?:or|either|versus|vs\.?|maybe|perhaps)\b",
+    re.I,
+)
+
+
+def _strict_eval_pairs_hook(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    obj: dict[str, Any] = {}
+    for k, v in pairs:
+        if k in obj:
+            raise ValueError(f"Duplicate JSON key '{k}'.")
+        obj[k] = v
+    return obj
+
+
+def _reject_eval_non_finite(val: str) -> Any:
+    raise ValueError(f"Non-finite JSON constant '{val}'.")
+
+
 def _parse_json_payload(text: str) -> tuple[Any, bool, Optional[str]]:
     candidate, used_fence = _strip_code_fence(text)
     if not candidate:
         return None, used_fence, "Empty response"
     try:
-        return json.loads(candidate), used_fence, None
+        return (
+            json.loads(
+                candidate,
+                object_pairs_hook=_strict_eval_pairs_hook,
+                parse_constant=_reject_eval_non_finite,
+            ),
+            used_fence,
+            None,
+        )
     except ValueError as exc:
         return None, used_fence, f"Invalid JSON: {exc}"
 
@@ -176,7 +207,42 @@ def _evaluate_normalized_exact_match(
 def _evaluate_numeric(item: BenchmarkItem, response_text: str) -> EvaluationResult:
     tol = float(item.verification_spec.get("tolerance", 1e-6))
     ref_val = float(item.reference_answer)
-    pred_val = _extract_numeric_value(response_text)
+    raw_resp = (response_text or "").strip()
+
+    if _EVAL_NEGATION_RE.search(raw_resp):
+        return EvaluationResult(
+            item_id=item.id,
+            category=item.category,
+            evaluation_method=item.evaluation_method,
+            status="incorrect",
+            passed=False,
+            score=0.0,
+            extracted_answer=None,
+            reference_answer=ref_val,
+            reason="Response contains negation contradicting numeric result",
+        )
+
+    last_line = [ln.strip() for ln in raw_resp.splitlines() if ln.strip()][-1] if raw_resp else ""
+    conclusion = last_line.split("=")[-1] if "=" in last_line else last_line
+    concl_nums: list[float] = []
+    for tok in re.findall(r"[-+]?\d+(?:,\d{3})*(?:\.\d+)?", conclusion):
+        val = float(tok.replace(",", ""))
+        if not any(abs(val - prev) <= tol for prev in concl_nums):
+            concl_nums.append(val)
+    if len(concl_nums) > 1 or (_EVAL_DISJUNCTION_RE.search(raw_resp) and len(concl_nums) >= 1):
+        return EvaluationResult(
+            item_id=item.id,
+            category=item.category,
+            evaluation_method=item.evaluation_method,
+            status="incorrect",
+            passed=False,
+            score=0.0,
+            extracted_answer=None,
+            reference_answer=ref_val,
+            reason=f"Ambiguous or conflicting candidate values in numeric answer: {concl_nums}",
+        )
+
+    pred_val = _extract_numeric_value(raw_resp)
     if pred_val is None:
         return EvaluationResult(
             item_id=item.id,
@@ -213,34 +279,43 @@ def _evaluate_classification(
 
     lines = [line.strip() for line in response_text.splitlines() if line.strip()]
     extracted_norm: Optional[str] = None
+    raw_low = (response_text or "").lower()
 
-    # 1. Exact/normalized full response match
-    full_norm = _normalize_text(response_text)
-    if full_norm in norm_to_orig:
-        extracted_norm = full_norm
-    elif lines:
-        # 2. Check last line normalized
-        last_norm = _normalize_text(lines[-1])
-        if last_norm in norm_to_orig:
-            extracted_norm = last_norm
-        else:
-            # 3. Check whole-word matches in last line (or full text if single-label)
-            search_target = lines[-1].lower()
-            matched = [
-                norm_lbl
-                for norm_lbl in norm_to_orig
-                if re.search(rf"\b{re.escape(norm_lbl)}\b", search_target)
-            ]
-            if len(matched) == 1:
-                extracted_norm = matched[0]
-            elif len(matched) == 0:
-                matched_full = [
+    negated_any = any(
+        re.search(
+            rf"\b(?:not|never|no|neither|nor|isn['’]t|wasn['’]t|aren['’]t)\s+(?:a\s+|an\s+|the\s+)?{re.escape(norm_lbl)}\b",
+            raw_low,
+        )
+        for norm_lbl in norm_to_orig
+    )
+    if not negated_any:
+        # 1. Exact/normalized full response match
+        full_norm = _normalize_text(response_text)
+        if full_norm in norm_to_orig:
+            extracted_norm = full_norm
+        elif lines:
+            # 2. Check last line normalized
+            last_norm = _normalize_text(lines[-1])
+            if last_norm in norm_to_orig:
+                extracted_norm = last_norm
+            else:
+                # 3. Check whole-word matches in last line (or full text if single-label)
+                search_target = lines[-1].lower()
+                matched = [
                     norm_lbl
                     for norm_lbl in norm_to_orig
-                    if re.search(rf"\b{re.escape(norm_lbl)}\b", response_text.lower())
+                    if re.search(rf"\b{re.escape(norm_lbl)}\b", search_target)
                 ]
-                if len(matched_full) == 1:
-                    extracted_norm = matched_full[0]
+                if len(matched) == 1:
+                    extracted_norm = matched[0]
+                elif len(matched) == 0:
+                    matched_full = [
+                        norm_lbl
+                        for norm_lbl in norm_to_orig
+                        if re.search(rf"\b{re.escape(norm_lbl)}\b", raw_low)
+                    ]
+                    if len(matched_full) == 1:
+                        extracted_norm = matched_full[0]
 
     if extracted_norm is None:
         return EvaluationResult(
@@ -300,6 +375,8 @@ def _evaluate_json_valid(item: BenchmarkItem, response_text: str) -> EvaluationR
 
 
 def _values_match(actual: Any, expected: Any, case_insensitive: bool) -> bool:
+    if isinstance(expected, bool) or isinstance(actual, bool):
+        return isinstance(expected, bool) and isinstance(actual, bool) and actual is expected
     if isinstance(expected, str) and isinstance(actual, str) and case_insensitive:
         return actual.strip().lower() == expected.strip().lower()
     if isinstance(expected, float) and isinstance(actual, (int, float)) and not isinstance(actual, bool):

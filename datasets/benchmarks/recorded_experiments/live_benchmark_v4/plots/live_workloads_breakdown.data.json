@@ -1,0 +1,20 @@
+{
+  "cold_vs_warm": {
+    "cold_start_total_ms": 4748.548200004734,
+    "warm_repeat_mean_ms": 648.5467333501825
+  },
+  "cache_hit_vs_miss": {
+    "uncached_routing_ms": 499.8462999938056,
+    "cached_routing_ms": 1.8338001100346446
+  },
+  "concurrent_queue_delays_ms": [
+    0.07,
+    818.34,
+    491.16
+  ],
+  "concurrent_statuses": [
+    "completed",
+    "completed",
+    "completed"
+  ]
+}

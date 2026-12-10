@@ -8,6 +8,9 @@ from typing import Any, Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator
 
+from backend.verification.constraints import validate_constraints_dict
+from backend.verification.structured_json import validate_json_schema_spec
+
 
 VALID_LIVE_POLICIES: frozenset[str] = frozenset(
     {
@@ -77,6 +80,18 @@ class OrchestrationRequest(BaseModel):
     required_fields: list[str] = Field(default_factory=list)
     allowed_labels: list[str] = Field(default_factory=list)
     constraints: dict[str, Any] = Field(default_factory=dict)
+
+    @field_validator("constraints")
+    @classmethod
+    def _val_constraints(cls, v: dict[str, Any]) -> dict[str, Any]:
+        return validate_constraints_dict(v)
+
+    @field_validator("expected_json_schema")
+    @classmethod
+    def _val_json_schema(cls, v: Optional[dict[str, Any]]) -> Optional[dict[str, Any]]:
+        if v is not None:
+            validate_json_schema_spec(v)
+        return v
 
     @field_validator("policy")
     @classmethod

@@ -1,0 +1,24 @@
+{
+  "names": [
+    "confidence_abstention",
+    "balanced",
+    "always_1.5b",
+    "switching_aware",
+    "always_0.5b",
+    "memory_first",
+    "resource_aware_heuristic",
+    "latency_first",
+    "query_length_heuristic"
+  ],
+  "switch_counts": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    7,
+    4,
+    17,
+    15
+  ]
+}

@@ -1,0 +1,63 @@
+{
+  "split": "validation",
+  "qwen05": [
+    150,
+    0,
+    76,
+    30,
+    14,
+    3,
+    5,
+    0,
+    0,
+    0,
+    46,
+    122,
+    73
+  ],
+  "qwen15": [
+    0,
+    150,
+    74,
+    120,
+    136,
+    147,
+    145,
+    150,
+    104,
+    150,
+    104,
+    28,
+    33
+  ],
+  "abstain": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    46,
+    0,
+    0,
+    0,
+    44
+  ],
+  "names": [
+    "always_qwen2.5:0.5b",
+    "always_qwen2.5:1.5b",
+    "random_seed_42",
+    "query_length_heuristic_160",
+    "resource_aware_heuristic",
+    "logistic_regression_no_abstain",
+    "hist_gbdt_no_abstain",
+    "neural_router_balanced_no_abstain",
+    "neural_router_balanced_abstain",
+    "neural_router_quality_first",
+    "neural_router_latency_first",
+    "neural_router_memory_first",
+    "offline_oracle_upper_bound"
+  ]
+}

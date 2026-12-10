@@ -62,6 +62,92 @@ def _flatten_json_values(response_text: str) -> Optional[list[str]]:
     return None
 
 
+def _token_in_source(token: str, source: str) -> bool:
+    """Exact token-boundary check (rejects substring collisions like INV-9042 inside INV-90420)."""
+    tok = (token or "").strip()
+    if not tok or not source:
+        return False
+    # If token contains alphanumeric boundary ends, use non-alnum/hyphen/underscore lookarounds
+    return bool(
+        re.search(
+            rf"(?<![a-z0-9\-_]){re.escape(tok.lower())}(?![a-z0-9\-_])",
+            source.lower(),
+        )
+    )
+
+
+def _norm_field_name(name: str) -> str:
+    n = re.sub(r"[^a-z0-9]+", "_", (name or "").strip().lower()).strip("_")
+    for suffix in ("_number", "_num", "_id", "_code", "_value"):
+        if n.endswith(suffix) and len(n) > len(suffix):
+            n = n[: -len(suffix)]
+    return n
+
+
+def _extract_target_field_from_query(query: str) -> Optional[str]:
+    m = re.search(
+        r"(?:extract|find|identify|get|what\s+is)\s+(?:the\s+)?([a-z][a-z0-9_\-\s]{1,40}?)(?:\s+from\b|$|[.?!,:])",
+        query or "",
+        re.I,
+    )
+    if not m:
+        return None
+    raw_f = re.sub(r"\s+", "_", m.group(1).strip().lower()).strip("_")
+    if raw_f in ("following", "text", "value", "entity", "answer", "item"):
+        return None
+    return raw_f
+
+
+def _parse_source_field_codes(source: str) -> list[dict[str, Any]]:
+    """Extract clause-level (field_base, code, negated) associations from source text."""
+    entries: list[dict[str, Any]] = []
+    clauses = re.split(r"[;\n\.]+", source or "")
+    for clause in clauses:
+        cl = clause.strip()
+        if not cl:
+            continue
+        # Match `<field label> (is|is not|number|code|:|=)* <CODE>`
+        pat = re.compile(
+            r"\b([a-z][a-z\s_\-]{1,35}?)\s*(?:\bis\b|\bwas\b|:|#|=|\bnumber\b|\bid\b|\bcode\b)+\s*(?:(not)\s+)?([A-Z]{2,}-\d+(?:-[A-Z0-9]+)?|#[A-Z0-9\-]+)\b",
+            re.I,
+        )
+        for m in pat.finditer(cl):
+            field_raw = m.group(1).strip()
+            neg_tok = m.group(2)
+            code = m.group(3).upper()
+            clause_prefix = cl[: m.start(3)].lower()
+            is_neg = bool(neg_tok) or bool(
+                re.search(r"\b(?:is\s+not|not|isn['’]t|no|never|excluding|except)\s*$", clause_prefix)
+            )
+            entries.append(
+                {
+                    "field_raw": field_raw.lower(),
+                    "field_base": _norm_field_name(field_raw),
+                    "code": code,
+                    "negated": is_neg,
+                }
+            )
+    return entries
+
+
+def _is_code_negated_in_source(code: str, source: str) -> bool:
+    """Return True when source explicitly negates code without an overriding positive assertion."""
+    has_neg = False
+    has_pos = False
+    for clause in re.split(r"[;\n\.]+", source or ""):
+        if not _token_in_source(code, clause):
+            continue
+        c_low = clause.lower()
+        pat_neg = re.compile(
+            rf"\b(?:not|no|never|isn['’]t|wasn['’]t|aren['’]t|excluding|except)\s+(?:be\s+)?(?:the\s+)?{re.escape(code.lower())}(?![a-z0-9\-_])"
+        )
+        if pat_neg.search(c_low):
+            has_neg = True
+        else:
+            has_pos = True
+    return has_neg and not has_pos
+
+
 class ExtractionVerifier(BaseVerifier):
     """Conservative source-grounding extraction verifier (never equates source grounding with world truth)."""
 
@@ -108,12 +194,12 @@ class ExtractionVerifier(BaseVerifier):
             )
 
         src_norm = _normalize_text(source)
-        src_compact = re.sub(r"[\s,]+", " ", source.lower())
-        kind = _expected_entity_kind(ctx.query)
-        json_vals = _flatten_json_values(raw)
+        target_field_raw = _extract_target_field_from_query(ctx.query)
+        target_base = _norm_field_name(target_field_raw or "")
+        source_pairs = _parse_source_field_codes(source)
 
-        # Reject negated extraction outputs (e.g. "The invoice number is NOT INV-9042.") unless source itself negates it
-        if _NEGATION_RE.search(raw) and not _NEGATION_RE.search(source):
+        # Reject negated extraction statements in model response (unless quoting exact non-negated source)
+        if _NEGATION_RE.search(raw):
             return VerificationResult(
                 status="INVALID",
                 method=self.name,
@@ -121,12 +207,25 @@ class ExtractionVerifier(BaseVerifier):
                 format_valid=True,
                 semantic_verified=False,
                 passed=False,
-                evidence="Response contains negation contradicting supplied source extraction.",
+                evidence="Response contains negation in extraction output.",
                 failure_categories=["semantic_inconsistency", "unsupported_extracted_info"],
                 verification_latency_ms=(time.perf_counter() - t0) * 1000.0,
                 uncertainty=0.1,
                 recovery_recommended=True,
             )
+
+        # Parse JSON dict carefully for field-name alignment + boundary grounding
+        json_obj: Optional[dict[str, Any]] = None
+        if raw.lstrip().startswith("{"):
+            try:
+                cand_obj = json.loads(raw)
+                if isinstance(cand_obj, dict):
+                    json_obj = cand_obj
+            except Exception:
+                json_obj = None
+
+        kind = _expected_entity_kind(ctx.query)
+        json_vals = _flatten_json_values(raw)
 
         # Path 1: Structured JSON extraction values
         if json_vals is not None:
@@ -144,9 +243,27 @@ class ExtractionVerifier(BaseVerifier):
                     uncertainty=0.05,
                     recovery_recommended=True,
                 )
-            ungrounded = [
-                v for v in json_vals if (_normalize_text(v) not in src_norm and v.lower() not in src_compact)
-            ]
+
+            # Enforce target-field JSON key match when query specifies field (e.g. rejects {"unrelated": "INV-9042"})
+            if json_obj is not None and target_base:
+                key_bases = {_norm_field_name(str(k)) for k in json_obj.keys()}
+                req_bases = {_norm_field_name(f) for f in (ctx.required_fields or [])}
+                if target_base not in key_bases and not (req_bases and req_bases.issubset(key_bases)):
+                    return VerificationResult(
+                        status="INVALID",
+                        method=self.name,
+                        scope="source_extraction_grounding",
+                        format_valid=False,
+                        semantic_verified=False,
+                        passed=False,
+                        evidence=f"JSON keys {list(json_obj.keys())} do not match requested target field '{target_field_raw}'.",
+                        failure_categories=["missing_required_fields", "constraint_violation"],
+                        verification_latency_ms=(time.perf_counter() - t0) * 1000.0,
+                        uncertainty=0.05,
+                        recovery_recommended=True,
+                    )
+
+            ungrounded = [v for v in json_vals if not _token_in_source(v, source)]
             if ungrounded:
                 return VerificationResult(
                     status="INVALID",
@@ -155,13 +272,52 @@ class ExtractionVerifier(BaseVerifier):
                     format_valid=True,
                     semantic_verified=False,
                     passed=False,
-                    evidence=f"JSON extracted value(s) {ungrounded} not found in source text.",
+                    evidence=f"JSON extracted value(s) {ungrounded} not found with exact boundaries in source text.",
                     failure_categories=["unsupported_extracted_info"],
                     verification_latency_ms=(time.perf_counter() - t0) * 1000.0,
                     uncertainty=0.1,
                     recovery_recommended=True,
                     details={"ungrounded": ungrounded},
                 )
+
+            # Enforce source field association and non-negation for extracted identifier values
+            for val in json_vals:
+                if _is_code_negated_in_source(val, source):
+                    return VerificationResult(
+                        status="INVALID",
+                        method=self.name,
+                        scope="source_extraction_grounding",
+                        format_valid=True,
+                        semantic_verified=False,
+                        passed=False,
+                        evidence=f"Extracted value '{val}' is explicitly negated in source text.",
+                        failure_categories=["semantic_inconsistency", "unsupported_extracted_info"],
+                        verification_latency_ms=(time.perf_counter() - t0) * 1000.0,
+                        uncertainty=0.05,
+                        recovery_recommended=True,
+                    )
+                if target_base and source_pairs:
+                    target_pos = [
+                        e["code"]
+                        for e in source_pairs
+                        if e["field_base"] == target_base and not e["negated"]
+                    ]
+                    if target_pos and val.upper() not in target_pos:
+                        return VerificationResult(
+                            status="INVALID",
+                            method=self.name,
+                            scope="source_extraction_grounding",
+                            format_valid=True,
+                            semantic_verified=False,
+                            passed=False,
+                            evidence=f"Value '{val}' belongs to a different source field; source associates '{target_field_raw}' with {target_pos}.",
+                            failure_categories=["unsupported_extracted_info", "constraint_violation"],
+                            verification_latency_ms=(time.perf_counter() - t0) * 1000.0,
+                            uncertainty=0.05,
+                            recovery_recommended=True,
+                            details={"expected_for_field": target_pos, "got": val},
+                        )
+
             return VerificationResult(
                 status="VERIFIED",
                 method=self.name,
@@ -214,34 +370,70 @@ class ExtractionVerifier(BaseVerifier):
                     details={"conflicting_codes": codes},
                 )
             code = codes[0]
-            if code.lower() in src_compact:
+            if not _token_in_source(code, source):
                 return VerificationResult(
-                    status="VERIFIED",
+                    status="INVALID",
                     method=self.name,
                     scope="source_extraction_grounding",
                     format_valid=True,
-                    semantic_verified=True,
-                    passed=True,
-                    evidence=f"Extracted identifier '{code}' verified grounded in supplied source text (source support, not external world truth).",
-                    failure_categories=[],
+                    semantic_verified=False,
+                    passed=False,
+                    evidence=f"Extracted identifier '{code}' was NOT found with exact token boundaries in supplied source text.",
+                    failure_categories=["unsupported_extracted_info"],
                     verification_latency_ms=(time.perf_counter() - t0) * 1000.0,
-                    uncertainty=0.1,
-                    recovery_recommended=False,
-                    details={"matched": [code]},
+                    uncertainty=0.05,
+                    recovery_recommended=True,
+                    details={"ungrounded": [code]},
                 )
+            if _is_code_negated_in_source(code, source):
+                return VerificationResult(
+                    status="INVALID",
+                    method=self.name,
+                    scope="source_extraction_grounding",
+                    format_valid=True,
+                    semantic_verified=False,
+                    passed=False,
+                    evidence=f"Extracted identifier '{code}' is explicitly negated in supplied source text.",
+                    failure_categories=["semantic_inconsistency", "unsupported_extracted_info"],
+                    verification_latency_ms=(time.perf_counter() - t0) * 1000.0,
+                    uncertainty=0.05,
+                    recovery_recommended=True,
+                    details={"negated_in_source": [code]},
+                )
+            if target_base and source_pairs:
+                target_pos = [
+                    e["code"]
+                    for e in source_pairs
+                    if e["field_base"] == target_base and not e["negated"]
+                ]
+                if target_pos and code not in target_pos:
+                    return VerificationResult(
+                        status="INVALID",
+                        method=self.name,
+                        scope="source_extraction_grounding",
+                        format_valid=True,
+                        semantic_verified=False,
+                        passed=False,
+                        evidence=f"Identifier '{code}' belongs to another source field; '{target_field_raw}' maps to {target_pos}.",
+                        failure_categories=["unsupported_extracted_info", "constraint_violation"],
+                        verification_latency_ms=(time.perf_counter() - t0) * 1000.0,
+                        uncertainty=0.05,
+                        recovery_recommended=True,
+                        details={"expected_for_field": target_pos, "got": code},
+                    )
             return VerificationResult(
-                status="INVALID",
+                status="VERIFIED",
                 method=self.name,
                 scope="source_extraction_grounding",
                 format_valid=True,
-                semantic_verified=False,
-                passed=False,
-                evidence=f"Extracted identifier '{code}' was NOT found in supplied source text.",
-                failure_categories=["unsupported_extracted_info"],
+                semantic_verified=True,
+                passed=True,
+                evidence=f"Extracted identifier '{code}' verified grounded in supplied source text (source support, not external world truth).",
+                failure_categories=[],
                 verification_latency_ms=(time.perf_counter() - t0) * 1000.0,
-                uncertainty=0.05,
-                recovery_recommended=True,
-                details={"ungrounded": [code]},
+                uncertainty=0.1,
+                recovery_recommended=False,
+                details={"matched": [code]},
             )
 
         # Path 3: General short extraction vs verbose/unsupported entity prose
@@ -262,7 +454,7 @@ class ExtractionVerifier(BaseVerifier):
             )
 
         # Detect any ungrounded codes or numbers even in general extraction prose
-        extra_codes = [c for c in _ID_CODE_RE.findall(raw.upper()) if c.lower() not in src_compact]
+        extra_codes = [c for c in _ID_CODE_RE.findall(raw.upper()) if not _token_in_source(c, source)]
         if extra_codes:
             return VerificationResult(
                 status="INVALID",
@@ -279,7 +471,7 @@ class ExtractionVerifier(BaseVerifier):
             )
 
         if len(norm.split()) <= 6:
-            if (norm in src_norm) or (raw.lower() in src_compact):
+            if _token_in_source(raw, source) or (norm in src_norm and _token_in_source(norm, src_norm)):
                 return VerificationResult(
                     status="VERIFIED",
                     method=self.name,

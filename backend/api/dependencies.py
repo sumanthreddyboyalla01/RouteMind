@@ -1,8 +1,11 @@
-"""FastAPI dependency helpers accessing shared app state cleanly."""
+"""FastAPI dependency helpers accessing shared app state & local session token auth."""
 
 from __future__ import annotations
 
-from fastapi import HTTPException, Request
+import hmac
+from typing import Optional
+
+from fastapi import Header, HTTPException, Request
 
 from backend.api.lifespan import SettingsStore
 from backend.orchestration.orchestrator import InferenceOrchestrator
@@ -20,6 +23,25 @@ def get_settings_store(request: Request) -> SettingsStore:
     if store is None:
         raise HTTPException(status_code=503, detail="Settings store is not initialized.")
     return store
+
+
+def require_local_admin_token(
+    request: Request,
+    x_routemind_token: Optional[str] = Header(default=None, alias="X-RouteMind-Token"),
+    authorization: Optional[str] = Header(default=None),
+) -> str:
+    """Enforce per-session local token on state-changing admin endpoints (A07 single-user local CSRF/auth gate)."""
+    expected = str(getattr(request.app.state, "local_admin_token", "") or "")
+    provided = x_routemind_token or ""
+    if not provided and authorization and authorization.lower().startswith("bearer "):
+        provided = authorization[7:].strip()
+    if not expected or not provided or not hmac.compare_digest(provided, expected):
+        raise HTTPException(
+            status_code=401,
+            detail="Missing or invalid local session authorization token (X-RouteMind-Token).",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    return provided
 
 
 def apply_runtime_settings(orch: InferenceOrchestrator, settings_store: SettingsStore) -> None:

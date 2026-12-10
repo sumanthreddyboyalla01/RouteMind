@@ -1,0 +1,206 @@
+{
+  "cache_mix": [
+    {
+      "repeat_rate": 0.0,
+      "n_requests": 16,
+      "cache_hits": 0,
+      "cache_misses": 16,
+      "observed_hit_rate": 0.0,
+      "mean_latency_ms": 272.2,
+      "median_latency_ms": 300.04,
+      "p95_latency_ms": 317.6,
+      "mean_miss_ms": 272.2,
+      "mean_hit_ms": null
+    },
+    {
+      "repeat_rate": 0.25,
+      "n_requests": 16,
+      "cache_hits": 4,
+      "cache_misses": 12,
+      "observed_hit_rate": 0.25,
+      "mean_latency_ms": 206.01,
+      "median_latency_ms": 250.42,
+      "p95_latency_ms": 331.43,
+      "mean_miss_ms": 274.36,
+      "mean_hit_ms": 0.987
+    },
+    {
+      "repeat_rate": 0.5,
+      "n_requests": 16,
+      "cache_hits": 8,
+      "cache_misses": 8,
+      "observed_hit_rate": 0.5,
+      "mean_latency_ms": 118.45,
+      "median_latency_ms": 83.48,
+      "p95_latency_ms": 303.56,
+      "mean_miss_ms": 235.99,
+      "mean_hit_ms": 0.905
+    },
+    {
+      "repeat_rate": 0.75,
+      "n_requests": 16,
+      "cache_hits": 12,
+      "cache_misses": 4,
+      "observed_hit_rate": 0.75,
+      "mean_latency_ms": 76.01,
+      "median_latency_ms": 0.99,
+      "p95_latency_ms": 300.74,
+      "mean_miss_ms": 301.23,
+      "mean_hit_ms": 0.932
+    }
+  ],
+  "cache_adversarial_eval": {
+    "split": "eval",
+    "n_cases": 80,
+    "threshold": 0.78,
+    "equivalent_total": 16,
+    "non_equivalent_total": 64,
+    "true_positive_hits": 13,
+    "false_positive_reuse": 0,
+    "true_negative_rejections": 64,
+    "false_negative_misses": 3,
+    "semantic_cache_precision": 1.0,
+    "false_reuse_rate": 0.0,
+    "false_reuse_wilson_95_ci": [
+      0.0,
+      0.0566
+    ],
+    "equivalent_hit_rate": 0.8125,
+    "equivalent_hit_wilson_95_ci": [
+      0.5699,
+      0.9341
+    ],
+    "mean_lookup_ms": 3.568,
+    "p95_lookup_ms": 5.666,
+    "by_trap": {
+      "equivalent_paraphrase": {
+        "total": 16,
+        "correct": 13,
+        "false_hits": 0,
+        "misses": 3
+      },
+      "numeric_change": {
+        "total": 4,
+        "correct": 4,
+        "false_hits": 0,
+        "misses": 0
+      },
+      "entity_substitution": {
+        "total": 4,
+        "correct": 4,
+        "false_hits": 0,
+        "misses": 0
+      },
+      "negation": {
+        "total": 4,
+        "correct": 4,
+        "false_hits": 0,
+        "misses": 0
+      },
+      "unit_change": {
+        "total": 4,
+        "correct": 4,
+        "false_hits": 0,
+        "misses": 0
+      },
+      "currency_change": {
+        "total": 4,
+        "correct": 4,
+        "false_hits": 0,
+        "misses": 0
+      },
+      "date_change": {
+        "total": 4,
+        "correct": 4,
+        "false_hits": 0,
+        "misses": 0
+      },
+      "temporal_expression": {
+        "total": 4,
+        "correct": 4,
+        "false_hits": 0,
+        "misses": 0
+      },
+      "source_context_change": {
+        "total": 4,
+        "correct": 4,
+        "false_hits": 0,
+        "misses": 0
+      },
+      "instruction_change": {
+        "total": 4,
+        "correct": 4,
+        "false_hits": 0,
+        "misses": 0
+      },
+      "ambiguous_intent": {
+        "total": 4,
+        "correct": 4,
+        "false_hits": 0,
+        "misses": 0
+      },
+      "conversation_context_change": {
+        "total": 4,
+        "correct": 4,
+        "false_hits": 0,
+        "misses": 0
+      },
+      "namespace_isolation": {
+        "total": 4,
+        "correct": 4,
+        "false_hits": 0,
+        "misses": 0
+      },
+      "model_digest_change": {
+        "total": 4,
+        "correct": 4,
+        "false_hits": 0,
+        "misses": 0
+      },
+      "verifier_version_change": {
+        "total": 4,
+        "correct": 4,
+        "false_hits": 0,
+        "misses": 0
+      },
+      "ttl_expiration": {
+        "total": 4,
+        "correct": 4,
+        "false_hits": 0,
+        "misses": 0
+      },
+      "sensitive_content": {
+        "total": 4,
+        "correct": 4,
+        "false_hits": 0,
+        "misses": 0
+      }
+    },
+    "failures": [
+      {
+        "case_id": "p7_ev_eq_11",
+        "trap": "equivalent_paraphrase",
+        "reasons": [
+          "numeric_value_mismatch"
+        ],
+        "similarity": null
+      },
+      {
+        "case_id": "p7_ev_eq_13",
+        "trap": "equivalent_paraphrase",
+        "reasons": [
+          "task_intent_mismatch"
+        ],
+        "similarity": null
+      },
+      {
+        "case_id": "p7_ev_eq_14",
+        "trap": "equivalent_paraphrase",
+        "reasons": [
+          "below_similarity_threshold"
+        ],
+        "similarity": null
+      }
+    ]
+  }
+}
