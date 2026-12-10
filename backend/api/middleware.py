@@ -30,7 +30,7 @@ _LOOPBACK_HOST_RE = re.compile(r"^(?:127\.0\.0\.1|localhost|\[::1\])(?::(\d{1,5}
 
 def _is_valid_local_host(host: str, is_testclient: bool) -> bool:
     if not host:
-        return True
+        return False
     if is_testclient and host == "testserver":
         return True
     m = _LOOPBACK_HOST_RE.match(host.strip())
@@ -84,9 +84,14 @@ class LocalSecurityMiddleware:
 
         headers_list = scope.get("headers") or []
         headers: dict[str, str] = {}
+        singular_sec_headers = ("host", "origin", "content-length", "x-routemind-token", "authorization")
         for k_b, v_b in headers_list:
             k = k_b.decode("latin-1").lower()
             v = v_b.decode("latin-1")
+            if k in headers and k in singular_sec_headers:
+                resp = JSONResponse({"detail": f"Duplicate ambiguous security header '{k}'."}, status_code=400)
+                await resp(scope, receive, send)
+                return
             if k not in headers:
                 headers[k] = v
 

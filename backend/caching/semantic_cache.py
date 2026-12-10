@@ -121,6 +121,25 @@ def _canonical_context_fp(
     ).hexdigest()[:24]
 
 
+def _extract_target_role(query: str, intent: str) -> Optional[str]:
+    if intent != "extraction":
+        return None
+    m = re.search(
+        r"(?:extract|find|identify|get|retrieve|locate|what\s+is)\s+(?:the\s+)?([a-z][a-z0-9_\-\s]{1,40}?)(?:\s+(?:from|inside|in|of)\b|$|[.?!,:])",
+        query or "",
+        re.I,
+    )
+    if not m:
+        return None
+    n = re.sub(r"[^a-z0-9]+", "_", m.group(1).strip().lower()).strip("_")
+    for suffix in ("_number", "_num", "_id", "_code", "_value"):
+        if n.endswith(suffix) and len(n) > len(suffix):
+            n = n[: -len(suffix)]
+    if n in ("following", "text", "value", "entity", "answer", "item", "source", "this", "sum", "product", "difference", "quotient"):
+        return None
+    return n or None
+
+
 def extract_equivalence_signature(query: str) -> dict[str, Any]:
     """Extract critical invariant slots whose change invalidates semantic cache equivalence."""
     q_low = query.lower()
@@ -161,6 +180,7 @@ def extract_equivalence_signature(query: str) -> dict[str, Any]:
 
     return {
         "intent": intent,
+        "target_role": _extract_target_role(query, intent),
         "numbers": numbers,
         "operators": _extract_math_operators(query),
         "entities": all_entities,
@@ -204,8 +224,15 @@ def validate_semantic_equivalence(
         return False, "ambiguous_deictic_intent"
     if q_sig["temporal"] or candidate_sig.get("temporal"):
         return False, "temporal_query_disallowed"
+    if q_sig["intent"] not in ("arithmetic", "extraction"):
+        return False, "unsupported_task_for_semantic_cache"
     if q_sig["intent"] != candidate_sig.get("intent"):
         return False, "task_intent_mismatch"
+    if q_sig["intent"] == "extraction":
+        if not q_sig["target_role"] or q_sig["target_role"] != candidate_sig.get("target_role"):
+            return False, "target_role_mismatch"
+    elif q_sig.get("target_role") != candidate_sig.get("target_role"):
+        return False, "target_role_mismatch"
     if q_sig["numbers"] != candidate_sig.get("numbers"):
         return False, "numeric_value_mismatch"
     if q_sig["operators"] != (candidate_sig.get("operators") or []):
@@ -293,8 +320,9 @@ class SemanticResponseCache:
     @staticmethod
     def _estimate_entry_bytes(payload: dict[str, Any]) -> int:
         txt_b = len(str(payload.get("response_text") or "").encode("utf-8"))
+        sig_b = len(json.dumps(payload.get("signature") or {}, separators=(",", ":")).encode("utf-8"))
         emb_b = len(payload.get("embedding") or []) * 8
-        return txt_b + emb_b + 512
+        return txt_b + sig_b + emb_b + 512
 
     def _purge_expired_memory_locked(self, now_ts: float) -> None:
         stale = [k for k, v in self._mem_items.items() if float(v.get("expires_at", 0.0)) <= now_ts]
@@ -303,21 +331,24 @@ class SemanticResponseCache:
             if item is not None:
                 self._mem_bytes = max(0, self._mem_bytes - int(item.get("_bytes", 0)))
 
-    def _put_memory_locked(self, key: str, payload: dict[str, Any], now_ts: float) -> None:
+    def _put_memory_locked(self, key: str, payload: dict[str, Any], now_ts: float) -> bool:
         self._purge_expired_memory_locked(now_ts)
+        est_b = self._estimate_entry_bytes(payload)
+        if est_b > self.max_memory_bytes:
+            return False
         old = self._mem_items.pop(key, None)
         if old is not None:
             self._mem_bytes = max(0, self._mem_bytes - int(old.get("_bytes", 0)))
-        est_b = self._estimate_entry_bytes(payload)
         stored = {**payload, "_bytes": est_b}
         self._mem_items[key] = stored
         self._mem_items.move_to_end(key)
         self._mem_bytes += est_b
-        while len(self._mem_items) > self.max_entries or (
-            len(self._mem_items) > 1 and self._mem_bytes > self.max_memory_bytes
+        while self._mem_items and (
+            len(self._mem_items) > self.max_entries or self._mem_bytes > self.max_memory_bytes
         ):
             _, evicted = self._mem_items.popitem(last=False)
             self._mem_bytes = max(0, self._mem_bytes - int(evicted.get("_bytes", 0)))
+        return True
 
     def lookup(
         self,
@@ -549,6 +580,8 @@ class SemanticResponseCache:
         }
 
         with self._lock:
+            if self._estimate_entry_bytes(payload) > self.max_memory_bytes:
+                return "rejected_oversized_entry"
             if decision.admit_exact_persistent:
                 self.store.put_persistent(
                     key=key,
@@ -559,7 +592,8 @@ class SemanticResponseCache:
                 )
                 return "stored_semantic_persistent"
 
-            self._put_memory_locked(key, payload, now_ts)
+            if not self._put_memory_locked(key, payload, now_ts):
+                return "rejected_oversized_entry"
             return "stored_semantic_memory_only"
 
     def clear(self) -> int:

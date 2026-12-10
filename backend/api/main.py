@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Optional
 
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -43,9 +44,22 @@ def create_app(
         allow_headers=["Content-Type", "Accept", "X-RouteMind-Token", "Authorization"],
     )
 
+    @app.exception_handler(RequestValidationError)
+    async def _sanitized_validation_handler(_req: Request, exc: RequestValidationError) -> JSONResponse:
+        # Never reflect untrusted input values back verbatim on 422 validation errors
+        safe_errors = [
+            {
+                "loc": [str(part) for part in err.get("loc", ())],
+                "msg": str(err.get("msg", "Invalid field value.")),
+                "type": str(err.get("type", "value_error")),
+            }
+            for err in exc.errors()
+        ]
+        return JSONResponse({"detail": safe_errors}, status_code=422)
+
     @app.exception_handler(ValueError)
     async def _value_error_handler(_req: Request, exc: ValueError) -> JSONResponse:
-        return JSONResponse({"detail": str(exc)}, status_code=400)
+        return JSONResponse({"detail": f"Invalid request parameter ({type(exc).__name__})."}, status_code=400)
 
     @app.exception_handler(Exception)
     async def _safe_internal_handler(_req: Request, exc: Exception) -> JSONResponse:

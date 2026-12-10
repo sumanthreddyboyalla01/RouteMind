@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import ast
+from decimal import Decimal, InvalidOperation
 import json
 import math
+import operator
 import re
 import shutil
 import subprocess
@@ -14,6 +16,7 @@ from pydantic import BaseModel, Field
 
 from backend.evaluation.dataset import BenchmarkItem
 
+EVALUATOR_VERSION = "eval_v3"
 EvaluationStatus = Literal["correct", "incorrect", "unevaluated"]
 
 _PREFIX_RE = re.compile(
@@ -104,7 +107,7 @@ _EVAL_NEGATION_RE = re.compile(
     re.I,
 )
 _EVAL_DISJUNCTION_RE = re.compile(
-    r"\b(?:or|either|versus|vs\.?|maybe|perhaps)\b",
+    r"\b(?:or|either|versus|vs\.?|maybe|perhaps|possibly|probably|likely|unsure|uncertain|not\s+sure|approx(?:imately)?|around|roughly|guess)\b|\bmight\s+be\b|\bcould\s+be\b",
     re.I,
 )
 
@@ -122,6 +125,62 @@ def _reject_eval_non_finite(val: str) -> Any:
     raise ValueError(f"Non-finite JSON constant '{val}'.")
 
 
+def _strict_eval_parse_float(raw_num: str) -> float:
+    try:
+        dec = Decimal(raw_num)
+    except InvalidOperation as exc:
+        raise ValueError(f"Invalid float literal '{raw_num}'.") from exc
+    if not dec.is_finite() or abs(dec) > Decimal("1e308"):
+        raise ValueError(f"Non-finite or overflowing JSON numeric literal '{raw_num}'.")
+    return float(dec)
+
+
+def _eval_simple_arith_segment(seg: str) -> Optional[float]:
+    cleaned = seg.strip().rstrip(".")
+    if not cleaned:
+        return None
+    if re.fullmatch(r"[-+]?\d+(?:,\d{3})*(?:\.\d+)?", cleaned):
+        try:
+            v = float(cleaned.replace(",", ""))
+            return v if math.isfinite(v) else None
+        except ValueError:
+            return None
+    cleaned = cleaned.replace("×", "*").replace("÷", "/").replace("−", "-")
+    if len(cleaned) > 160:
+        return None
+    try:
+        tree = ast.parse(cleaned, mode="eval")
+    except Exception:
+        return None
+    bin_map: dict[type[ast.operator], Any] = {
+        ast.Add: operator.add,
+        ast.Sub: operator.sub,
+        ast.Mult: operator.mul,
+        ast.Div: operator.truediv,
+    }
+    un_map: dict[type[ast.unaryop], Any] = {ast.UAdd: operator.pos, ast.USub: operator.neg}
+
+    def _ev(node: ast.AST) -> float:
+        if isinstance(node, ast.Expression):
+            return _ev(node.body)
+        if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)) and not isinstance(node.value, bool):
+            return float(node.value)
+        if isinstance(node, ast.UnaryOp) and type(node.op) in un_map:
+            return float(un_map[type(node.op)](_ev(node.operand)))
+        if isinstance(node, ast.BinOp) and type(node.op) in bin_map:
+            l_v, r_v = _ev(node.left), _ev(node.right)
+            if isinstance(node.op, ast.Div) and r_v == 0.0:
+                raise ZeroDivisionError()
+            return float(bin_map[type(node.op)](l_v, r_v))
+        raise ValueError("Disallowed AST")
+
+    try:
+        res = _ev(tree)
+        return res if math.isfinite(res) else None
+    except Exception:
+        return None
+
+
 def _parse_json_payload(text: str) -> tuple[Any, bool, Optional[str]]:
     candidate, used_fence = _strip_code_fence(text)
     if not candidate:
@@ -132,6 +191,7 @@ def _parse_json_payload(text: str) -> tuple[Any, bool, Optional[str]]:
                 candidate,
                 object_pairs_hook=_strict_eval_pairs_hook,
                 parse_constant=_reject_eval_non_finite,
+                parse_float=_strict_eval_parse_float,
             ),
             used_fence,
             None,
@@ -209,7 +269,7 @@ def _evaluate_numeric(item: BenchmarkItem, response_text: str) -> EvaluationResu
     ref_val = float(item.reference_answer)
     raw_resp = (response_text or "").strip()
 
-    if _EVAL_NEGATION_RE.search(raw_resp):
+    def _bad_num(reason_msg: str) -> EvaluationResult:
         return EvaluationResult(
             item_id=item.id,
             category=item.category,
@@ -219,42 +279,69 @@ def _evaluate_numeric(item: BenchmarkItem, response_text: str) -> EvaluationResu
             score=0.0,
             extracted_answer=None,
             reference_answer=ref_val,
-            reason="Response contains negation contradicting numeric result",
+            reason=reason_msg,
         )
 
-    last_line = [ln.strip() for ln in raw_resp.splitlines() if ln.strip()][-1] if raw_resp else ""
+    if _EVAL_NEGATION_RE.search(raw_resp):
+        return _bad_num("Response contains negation contradicting numeric result")
+
+    if _EVAL_DISJUNCTION_RE.search(raw_resp):
+        return _bad_num("Response contains hedging, disjunction, or ambiguous numerical alternatives")
+
+    lines = [ln.strip() for ln in raw_resp.splitlines() if ln.strip()]
+    if not lines:
+        return _bad_num("Empty numeric response")
+
+    # Validate any equation chain (`=`) across all lines; reject false equations (e.g. "9 = 5")
+    for ln in lines:
+        body = re.sub(
+            r"^(?:step\s*\d+|(?:the\s+)?(?:final\s+)?answer(?:\s+is)?|(?:the\s+)?result(?:\s+is)?)\s*[:\-]\s*",
+            "",
+            ln,
+            flags=re.I,
+        ).strip()
+        if "=" in body:
+            segs = [s.strip() for s in body.split("=")]
+            vals = [_eval_simple_arith_segment(s) for s in segs]
+            if len(segs) < 2 or any(v is None for v in vals):
+                return _bad_num(f"Malformed or non-numeric equation in line: '{ln}'")
+            base_v = vals[0]
+            assert base_v is not None
+            if any(abs(v - base_v) > tol for v in vals[1:] if v is not None):
+                return _bad_num(f"Mathematically false equation in response: '{ln}'")
+
+    # Reject conflicting standalone bare numbers in preceding lines (e.g., "6\n5")
+    if len(lines) > 1:
+        for prior_ln in lines[:-1]:
+            if re.fullmatch(r"[-+]?\d+(?:,\d{3})*(?:\.\d+)?\.?", prior_ln):
+                pval = float(prior_ln.rstrip(".").replace(",", ""))
+                if abs(pval - ref_val) > tol:
+                    return _bad_num(f"Conflicting candidate numerical value '{prior_ln}' across lines")
+
+    # Reject unsolicited units or '%' when not requested in spec/prompt
+    spec_unit = item.verification_spec.get("unit")
+    prompt_low = (item.prompt or "").lower()
+    allows_unit = bool(spec_unit) or bool(re.search(r"%|percent|\b(?:kg|meters?|dollars?|hours?|apples?)\b", prompt_low))
+    if not allows_unit:
+        final_ln = lines[-1]
+        if re.search(r"\d\s*%", final_ln):
+            return _bad_num("Unsolicited '%' unit attached to dimensionless numeric answer")
+        if re.search(r"[-+]?\d+(?:,\d{3})*(?:\.\d+)?\s+[a-zA-Z]{1,24}\b", final_ln):
+            return _bad_num("Unsolicited unit/word attached to dimensionless numeric answer")
+
+    last_line = lines[-1]
     conclusion = last_line.split("=")[-1] if "=" in last_line else last_line
     concl_nums: list[float] = []
     for tok in re.findall(r"[-+]?\d+(?:,\d{3})*(?:\.\d+)?", conclusion):
         val = float(tok.replace(",", ""))
         if not any(abs(val - prev) <= tol for prev in concl_nums):
             concl_nums.append(val)
-    if len(concl_nums) > 1 or (_EVAL_DISJUNCTION_RE.search(raw_resp) and len(concl_nums) >= 1):
-        return EvaluationResult(
-            item_id=item.id,
-            category=item.category,
-            evaluation_method=item.evaluation_method,
-            status="incorrect",
-            passed=False,
-            score=0.0,
-            extracted_answer=None,
-            reference_answer=ref_val,
-            reason=f"Ambiguous or conflicting candidate values in numeric answer: {concl_nums}",
-        )
+    if len(concl_nums) > 1:
+        return _bad_num(f"Ambiguous or conflicting candidate values in numeric answer: {concl_nums}")
 
     pred_val = _extract_numeric_value(raw_resp)
     if pred_val is None:
-        return EvaluationResult(
-            item_id=item.id,
-            category=item.category,
-            evaluation_method=item.evaluation_method,
-            status="incorrect",
-            passed=False,
-            score=0.0,
-            extracted_answer=None,
-            reference_answer=ref_val,
-            reason="Could not extract a numeric value from response",
-        )
+        return _bad_num("Could not extract a numeric value from response")
     passed = abs(pred_val - ref_val) <= tol
     return EvaluationResult(
         item_id=item.id,
@@ -266,7 +353,7 @@ def _evaluate_numeric(item: BenchmarkItem, response_text: str) -> EvaluationResu
         extracted_answer=pred_val,
         reference_answer=ref_val,
         reason=None if passed else f"Numeric mismatch: extracted {pred_val}, expected {ref_val}",
-        details={"tolerance": tol},
+        details={"tolerance": tol, "evaluator_version": EVALUATOR_VERSION},
     )
 
 
@@ -288,34 +375,25 @@ def _evaluate_classification(
         )
         for norm_lbl in norm_to_orig
     )
-    if not negated_any:
+    hedged_or_ambiguous = bool(_EVAL_DISJUNCTION_RE.search(raw_low))
+    all_matched = [
+        norm_lbl
+        for norm_lbl in norm_to_orig
+        if re.search(rf"\b{re.escape(norm_lbl)}\b", raw_low)
+    ]
+
+    if not negated_any and not hedged_or_ambiguous and len(all_matched) <= 1:
         # 1. Exact/normalized full response match
         full_norm = _normalize_text(response_text)
         if full_norm in norm_to_orig:
             extracted_norm = full_norm
         elif lines:
-            # 2. Check last line normalized
+            # 2. Check last line normalized or single label match when unique across full output
             last_norm = _normalize_text(lines[-1])
             if last_norm in norm_to_orig:
                 extracted_norm = last_norm
-            else:
-                # 3. Check whole-word matches in last line (or full text if single-label)
-                search_target = lines[-1].lower()
-                matched = [
-                    norm_lbl
-                    for norm_lbl in norm_to_orig
-                    if re.search(rf"\b{re.escape(norm_lbl)}\b", search_target)
-                ]
-                if len(matched) == 1:
-                    extracted_norm = matched[0]
-                elif len(matched) == 0:
-                    matched_full = [
-                        norm_lbl
-                        for norm_lbl in norm_to_orig
-                        if re.search(rf"\b{re.escape(norm_lbl)}\b", raw_low)
-                    ]
-                    if len(matched_full) == 1:
-                        extracted_norm = matched_full[0]
+            elif len(all_matched) == 1:
+                extracted_norm = all_matched[0]
 
     if extracted_norm is None:
         return EvaluationResult(

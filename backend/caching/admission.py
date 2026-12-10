@@ -9,11 +9,13 @@ from pydantic import BaseModel
 
 from backend.verification.base import VerificationResult
 
-CACHE_POLICY_VERSION = "admission_v2"
+CACHE_POLICY_VERSION = "admission_v3"
 
 _SENSITIVE_PATTERNS = re.compile(
-    r"\b(?:password|passwd|secret|api[_\s]?key|bearer|ssn|social\s+security|credit\s+card|private\s+key|"
-    r"my\s+account|confidential|token=|auth[_\s]?token)\b",
+    r"(?:\b(?:password|passwd|secret|api[_\s]?key|bearer|ssn|social\s+security|credit\s+card|private\s+key|"
+    r"my\s+account|confidential|token=|auth[_\s]?token|sk-[A-Za-z0-9]{10,}|ghp_[A-Za-z0-9]{10,})\b|"
+    r"\b[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}\b|"
+    r"\b\d{3}-\d{2}-\d{4}\b)",
     re.IGNORECASE,
 )
 _PERSONALIZED_PATTERNS = re.compile(
@@ -22,7 +24,7 @@ _PERSONALIZED_PATTERNS = re.compile(
     re.IGNORECASE,
 )
 _TEMPORAL_PATTERNS = re.compile(
-    r"\b(?:today|yesterday|tomorrow|current|currently|right\s+now|latest|this\s+week|this\s+year|nowadays)\b",
+    r"\b(?:most\s+recent|recent|latest|today|yesterday|tomorrow|current|currently|right\s+now|this\s+week|this\s+month|this\s+year|nowadays|up\s+to\s+date|real[\s\-]?time)\b",
     re.IGNORECASE,
 )
 

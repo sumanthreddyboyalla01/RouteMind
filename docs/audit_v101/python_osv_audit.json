@@ -1,0 +1,7 @@
+{
+  "scanned_at_utc": "2026-12-10T15:01:48.676060+00:00",
+  "source": "https://api.osv.dev/v1/querybatch",
+  "pypi_packages": 73,
+  "findings": [],
+  "scan_error": null
+}

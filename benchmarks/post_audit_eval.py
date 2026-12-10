@@ -16,9 +16,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional, Sequence
 
+from backend.caching.exact_cache import VERIFICATION_VERSION
 from backend.datasets.quality import char_shingles, jaccard_similarity, normalize_prompt_text
 from backend.evaluation.dataset import BenchmarkItem
-from backend.evaluation.evaluator import evaluate_response
+from backend.evaluation.evaluator import EVALUATOR_VERSION, evaluate_response
 from backend.orchestration.orchestrator import InferenceOrchestrator
 from benchmarks.phase7_stats import (
     holm_bonferroni_adjust,
@@ -28,7 +29,7 @@ from benchmarks.phase7_stats import (
 )
 from training.evaluate import paired_mcnemar_comparison
 
-POST_AUDIT_CORPUS_VERSION = "routemind_post_audit_v1"
+POST_AUDIT_CORPUS_VERSION = "routemind_post_audit_v2"
 
 POST_AUDIT_POLICIES: list[str] = [
     "always_0.5b",
@@ -280,28 +281,44 @@ def _to_bench_item(it: dict[str, Any]) -> BenchmarkItem:
 
 def run_post_audit_evaluation(
     *,
-    output_dir: Path = Path("results/post_audit_eval_v1"),
+    output_dir: Path = Path("results/post_audit_eval_v2"),
     policies: Optional[Sequence[str]] = None,
     max_items: Optional[int] = None,
     max_runtime_seconds: float = 360.0,
 ) -> dict[str, Any]:
-    """Execute independent post-remediation live benchmark storing raw texts & paired stats."""
+    """Execute independent post-remediation live benchmark with immutable manifests, counterbalanced order & independent grading."""
     output_dir.mkdir(parents=True, exist_ok=True)
     items = build_post_audit_corpus()
     if max_items is not None:
         items = items[: max(1, int(max_items))]
 
-    corpus_path = output_dir / "corpus.jsonl"
-    corpus_path.write_text("\n".join(json.dumps(x) for x in items) + "\n", encoding="utf-8")
-
     sel_policies = list(policies or POST_AUDIT_POLICIES)
+    corpus_bytes = ("\n".join(json.dumps(x) for x in items) + "\n").encode("utf-8")
+    corpus_sha = hashlib.sha256(corpus_bytes).hexdigest()
+
+    corpus_path = output_dir / "corpus.jsonl"
+    manifest_path = output_dir / "manifest.json"
     records_path = output_dir / "records.jsonl"
-    existing: dict[str, dict[str, Any]] = {}
-    if records_path.exists():
-        for line in records_path.read_text(encoding="utf-8").splitlines():
-            if line.strip():
-                obj = json.loads(line)
-                existing[f"{obj['policy_name']}::{obj['item_id']}"] = obj
+
+    # Fast pre-flight manifest & corpus validation BEFORE loading heavy neural models
+    has_existing_state = corpus_path.exists() or records_path.exists() or manifest_path.exists()
+    existing_manifest: Optional[dict[str, Any]] = None
+    if has_existing_state:
+        if not manifest_path.exists() or not corpus_path.exists():
+            raise ValueError("Incompatible or incomplete resume state: missing manifest.json or corpus.jsonl.")
+        existing_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        existing_corpus_sha = hashlib.sha256(corpus_path.read_bytes()).hexdigest()
+        if (
+            existing_manifest.get("corpus_version") != POST_AUDIT_CORPUS_VERSION
+            or existing_manifest.get("evaluator_version") != EVALUATOR_VERSION
+            or existing_manifest.get("verification_version") != VERIFICATION_VERSION
+            or existing_manifest.get("corpus_sha256") != corpus_sha
+            or existing_corpus_sha != corpus_sha
+            or existing_manifest.get("policies") != sorted(sel_policies)
+        ):
+            raise ValueError(
+                "Incompatible or stale post-audit evaluation manifest/corpus detected; refusing to mix or overwrite."
+            )
 
     orch = InferenceOrchestrator(
         router_dir=Path("models/router/v1"),
@@ -310,81 +327,132 @@ def run_post_audit_evaluation(
         semantic_cache_enabled_default=False,
         runtime_mode="neural",
     )
+    reg_entries = orch.registry.get_entries()
+    model_digests = {
+        m: (reg_entries[m].digest if m in reg_entries and reg_entries[m].digest else "unknown")
+        for m in sorted(reg_entries.keys())
+    }
+    manifest_payload = {
+        "corpus_version": POST_AUDIT_CORPUS_VERSION,
+        "corpus_sha256": corpus_sha,
+        "evaluator_version": EVALUATOR_VERSION,
+        "verification_version": VERIFICATION_VERSION,
+        "policies": sorted(sel_policies),
+        "total_items_target": len(items),
+        "num_ctx": 1024,
+        "temperature": 0.0,
+        "per_request_timeout_s": 45.0,
+        "model_digests": model_digests,
+    }
+    manifest_sha = hashlib.sha256(
+        json.dumps(manifest_payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+    manifest_payload["run_manifest_sha256"] = manifest_sha
+
+    if existing_manifest is not None:
+        if existing_manifest.get("run_manifest_sha256") != manifest_sha:
+            orch.shutdown(unload_models=False)
+            raise ValueError("Incompatible run_manifest_sha256 (model digests or config changed) on resume.")
+    else:
+        corpus_path.write_bytes(corpus_bytes)
+        manifest_path.write_text(json.dumps(manifest_payload, indent=2), encoding="utf-8")
+
+    existing: dict[str, dict[str, Any]] = {}
+    if records_path.exists():
+        for line in records_path.read_text(encoding="utf-8").splitlines():
+            if not line.strip():
+                continue
+            obj = json.loads(line)
+            if obj.get("run_manifest_sha256") != manifest_sha or not obj.get("request_config_key"):
+                orch.shutdown(unload_models=False)
+                raise ValueError("Stale or incompatible record entry in records.jsonl (manifest hash mismatch).")
+            existing[str(obj["request_config_key"])] = obj
+
     t_start = time.monotonic()
     interrupted = False
 
-    try:
-        for pol in sel_policies:
-            for m in ("qwen2.5:0.5b", "qwen2.5:1.5b"):
-                try:
-                    orch.residency.safe_unload(m, reason="post_audit_boundary_reset")
-                except Exception:
-                    pass
-            for it in items:
-                if (time.monotonic() - t_start) >= max_runtime_seconds:
-                    interrupted = True
-                    break
-                pk = f"{pol}::{it['id']}"
-                if pk in existing:
-                    continue
-                is_ver_pol = pol in ("small_first_same_retry", "switching_aware_v2", "neural_residency_fallback")
-                vspec = it.get("verification_spec") or {}
-                resp = orch.generate(
-                    query=it["prompt"],
-                    policy=pol,
-                    timeout_seconds=45.0,
-                    max_output_tokens=int(it.get("max_tokens", 64)),
-                    num_ctx=1024,
-                    temperature=0.0,
-                    stream=False,
-                    verification_mode="verified" if is_ver_pol else "none",
-                    max_attempts=2 if is_ver_pol else 1,
-                    max_model_transitions=0 if pol == "small_first_same_retry" else (1 if is_ver_pol else 0),
-                    use_exact_response_cache=False,
-                    use_semantic_response_cache=False,
-                    source_text=vspec.get("source_text"),
-                    allowed_labels=vspec.get("allowed_labels"),
-                    required_fields=vspec.get("required_keys"),
-                    expected_json_schema=vspec.get("expected_json_schema"),
-                )
-                bitem = _to_bench_item(it)
-                init_raw = ""
-                if resp.attempts and resp.attempts[0].get("response_text") is not None:
-                    init_raw = str(resp.attempts[0]["response_text"])
-                else:
-                    init_raw = resp.text
+    # Build Latin-square counterbalanced schedule across items & policies to avoid ordering bias
+    schedule: list[tuple[dict[str, Any], str]] = []
+    n_pols = len(sel_policies)
+    for i_idx, it in enumerate(items):
+        for p_offset in range(n_pols):
+            pol = sel_policies[(i_idx + p_offset) % n_pols]
+            schedule.append((it, pol))
 
-                init_eval = evaluate_response(bitem, init_raw).status if init_raw else "incorrect"
-                final_eval = (
-                    evaluate_response(bitem, resp.text).status
-                    if resp.status == "completed" and resp.final_source != "deterministic_solver"
-                    else ("incorrect" if resp.final_source == "deterministic_solver" else "not_run")
-                )
-                row = {
-                    "item_id": it["id"],
-                    "category": it["category"],
-                    "template_family_id": it["template_family_id"],
-                    "policy_name": pol,
-                    "status": resp.status,
-                    "initial_model": resp.initial_selected_model or resp.selected_model,
-                    "final_model": resp.selected_model,
-                    "final_source": resp.final_source,
-                    "attempt_count": resp.attempt_count,
-                    "initial_response_text": init_raw,
-                    "final_response_text": resp.text,
-                    "initial_eval_status": init_eval,
-                    "final_eval_status": final_eval,
-                    "initial_verification_status": (resp.initial_verification or {}).get("status"),
-                    "final_verification_status": (resp.final_verification or {}).get("status"),
-                    "total_user_latency_ms": resp.timing.total_user_latency_ms,
-                    "sampled_peak_private_mb": resp.actual_resources.sampled_peak_process_tree_private_mb,
-                    "total_model_switches": resp.total_model_switches,
-                }
-                existing[pk] = row
-                with records_path.open("a", encoding="utf-8") as handle:
-                    handle.write(json.dumps(row) + "\n")
-            if interrupted:
+    try:
+        for it, pol in schedule:
+            elapsed = time.monotonic() - t_start
+            rem_s = max_runtime_seconds - elapsed
+            if rem_s <= 2.0:
+                interrupted = True
                 break
+            req_cfg_key = hashlib.sha256(f"{manifest_sha}:{pol}:{it['id']}".encode("utf-8")).hexdigest()[:24]
+            if req_cfg_key in existing:
+                continue
+
+            is_ver_pol = pol in ("small_first_same_retry", "switching_aware_v2", "neural_residency_fallback")
+            vspec = it.get("verification_spec") or {}
+            resp = orch.generate(
+                query=it["prompt"],
+                policy=pol,
+                timeout_seconds=max(2.0, min(45.0, rem_s)),
+                max_output_tokens=int(it.get("max_tokens", 64)),
+                num_ctx=1024,
+                temperature=0.0,
+                stream=False,
+                verification_mode="verified" if is_ver_pol else "none",
+                max_attempts=2 if is_ver_pol else 1,
+                max_model_transitions=0 if pol == "small_first_same_retry" else (1 if is_ver_pol else 0),
+                use_exact_response_cache=False,
+                use_semantic_response_cache=False,
+                source_text=vspec.get("source_text"),
+                allowed_labels=vspec.get("allowed_labels"),
+                required_fields=vspec.get("required_keys"),
+                expected_json_schema=vspec.get("expected_json_schema"),
+            )
+            bitem = _to_bench_item(it)
+            init_raw: Optional[str] = None
+            if resp.attempts and resp.attempts[0].get("response_text") is not None:
+                init_raw = str(resp.attempts[0]["response_text"])
+                init_eval = evaluate_response(bitem, init_raw).status if init_raw else "incorrect"
+            elif resp.attempt_count == 1 and resp.status == "completed" and resp.final_source == "llm_initial":
+                init_raw = resp.text
+                init_eval = evaluate_response(bitem, init_raw).status if init_raw else "incorrect"
+            else:
+                init_eval = "unknown"
+
+            final_eval = (
+                evaluate_response(bitem, resp.text).status
+                if resp.status == "completed" and resp.final_source != "deterministic_solver"
+                else ("incorrect" if resp.final_source == "deterministic_solver" else "not_run")
+            )
+            row = {
+                "request_config_key": req_cfg_key,
+                "run_manifest_sha256": manifest_sha,
+                "evaluator_version": EVALUATOR_VERSION,
+                "verification_version": VERIFICATION_VERSION,
+                "item_id": it["id"],
+                "category": it["category"],
+                "template_family_id": it["template_family_id"],
+                "policy_name": pol,
+                "status": resp.status,
+                "initial_model": resp.initial_selected_model or resp.selected_model,
+                "final_model": resp.selected_model,
+                "final_source": resp.final_source,
+                "attempt_count": resp.attempt_count,
+                "initial_response_text": init_raw,
+                "final_response_text": resp.text,
+                "initial_eval_status": init_eval,
+                "final_eval_status": final_eval,
+                "initial_verification_status": (resp.initial_verification or {}).get("status"),
+                "final_verification_status": (resp.final_verification or {}).get("status"),
+                "total_user_latency_ms": resp.timing.total_user_latency_ms,
+                "sampled_peak_private_mb": resp.actual_resources.sampled_peak_process_tree_private_mb,
+                "total_model_switches": resp.total_model_switches,
+            }
+            existing[req_cfg_key] = row
+            with records_path.open("a", encoding="utf-8") as handle:
+                handle.write(json.dumps(row) + "\n")
     finally:
         orch.shutdown(unload_models=False)
 
@@ -400,10 +468,20 @@ def run_post_audit_evaluation(
             continue
         n = len(recs)
         init_ok = sum(1 for r in recs if r["initial_eval_status"] == "correct")
+        init_unknown = sum(1 for r in recs if r["initial_eval_status"] == "unknown")
         fin_ok = sum(1 for r in recs if r["final_eval_status"] == "correct")
-        recov = sum(1 for r in recs if r["initial_eval_status"] != "correct" and r["final_eval_status"] == "correct")
-        dmg = sum(1 for r in recs if r["initial_eval_status"] == "correct" and r["final_eval_status"] != "correct")
-        assert fin_ok == init_ok + recov - dmg
+        recov = sum(
+            1
+            for r in recs
+            if r["initial_eval_status"] == "incorrect" and r["final_eval_status"] == "correct"
+        )
+        dmg = sum(
+            1
+            for r in recs
+            if r["initial_eval_status"] == "correct" and r["final_eval_status"] != "correct"
+        )
+        if init_unknown == 0:
+            assert fin_ok == init_ok + recov - dmg
         lats = [float(r["total_user_latency_ms"]) for r in recs if r["total_user_latency_ms"] is not None]
         rams = [float(r["sampled_peak_private_mb"]) for r in recs if r["sampled_peak_private_mb"] is not None]
         policy_summaries.append(
@@ -411,6 +489,7 @@ def run_post_audit_evaluation(
                 "policy": pol,
                 "n": n,
                 "initial_correct": init_ok,
+                "initial_unknown": init_unknown,
                 "final_correct": fin_ok,
                 "recovered_count": recov,
                 "damaged_count": dmg,
@@ -421,6 +500,13 @@ def run_post_audit_evaluation(
                 "total_switches": sum(int(r.get("total_model_switches") or 0) for r in recs),
             }
         )
+
+    completed_item_sets = [
+        {r["item_id"] for r in by_pol.get(pol, []) if r.get("final_eval_status") != "not_run"}
+        for pol in sel_policies
+        if by_pol.get(pol)
+    ]
+    shared_all_items = sorted(set.intersection(*completed_item_sets)) if completed_item_sets else []
 
     # Paired stats vs always_0.5b and always_1.5b with Holm-Bonferroni & clustered bootstrap
     pairwise: dict[str, Any] = {}
@@ -465,12 +551,17 @@ def run_post_audit_evaluation(
 
     summary = {
         "corpus_version": POST_AUDIT_CORPUS_VERSION,
+        "evaluator_version": EVALUATOR_VERSION,
+        "verification_version": VERIFICATION_VERSION,
+        "run_manifest_sha256": manifest_sha,
+        "corpus_sha256": corpus_sha,
         "generated_at_utc": datetime.now(timezone.utc).isoformat(),
         "total_items_target": len(items),
+        "shared_paired_items_count": len(shared_all_items),
         "interrupted": interrupted,
+        "counterbalanced_schedule": True,
         "policy_summaries": policy_summaries,
         "pairwise_vs_baselines": pairwise,
-        "corpus_sha256": hashlib.sha256(corpus_path.read_bytes()).hexdigest(),
     }
     (output_dir / "summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     return summary

@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import hmac
+import re
 from typing import Optional
 
 from fastapi import Header, HTTPException, Request
 
 from backend.api.lifespan import SettingsStore
 from backend.orchestration.orchestrator import InferenceOrchestrator
+
+_TOKEN_FORMAT_RE = re.compile(r"^[A-Za-z0-9_\-\.]{8,256}$")
 
 
 def get_orchestrator(request: Request) -> InferenceOrchestrator:
@@ -35,7 +38,13 @@ def require_local_admin_token(
     provided = x_routemind_token or ""
     if not provided and authorization and authorization.lower().startswith("bearer "):
         provided = authorization[7:].strip()
-    if not expected or not provided or not hmac.compare_digest(provided, expected):
+    if (
+        not expected
+        or not provided
+        or not provided.isascii()
+        or not _TOKEN_FORMAT_RE.match(provided)
+        or not hmac.compare_digest(provided.encode("ascii"), expected.encode("ascii"))
+    ):
         raise HTTPException(
             status_code=401,
             detail="Missing or invalid local session authorization token (X-RouteMind-Token).",

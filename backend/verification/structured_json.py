@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from decimal import Decimal, InvalidOperation
 import json
 import math
 import re
@@ -15,13 +16,68 @@ from backend.verification.taxonomy import ResponseFailureCategory
 _VALID_JSON_SCHEMA_TYPES = frozenset(
     {"object", "array", "string", "integer", "number", "boolean", "null", "str", "int", "float", "list", "dict", "bool"}
 )
+_SUPPORTED_SCHEMA_KEYWORDS = frozenset(
+    {
+        "$schema",
+        "$id",
+        "$defs",
+        "definitions",
+        "$ref",
+        "title",
+        "description",
+        "default",
+        "type",
+        "enum",
+        "const",
+        "minimum",
+        "maximum",
+        "exclusiveMinimum",
+        "exclusiveMaximum",
+        "multipleOf",
+        "minLength",
+        "maxLength",
+        "pattern",
+        "minItems",
+        "maxItems",
+        "uniqueItems",
+        "items",
+        "contains",
+        "minContains",
+        "maxContains",
+        "minProperties",
+        "maxProperties",
+        "required",
+        "properties",
+        "additionalProperties",
+        "dependentRequired",
+        "allOf",
+        "anyOf",
+        "oneOf",
+        "not",
+        "if",
+        "then",
+        "else",
+    }
+)
 _MAX_SCHEMA_DEPTH = 16
 _MAX_SCHEMA_NODES = 256
-_MAX_PATTERN_LEN = 200
+_MAX_PATTERN_LEN = 160
+_MAX_SCHEMA_VALIDATION_OPS = 4096
 
 
 class InvalidJsonSchemaError(ValueError):
     """Raised when caller-supplied expected_json_schema is malformed or uses forbidden features."""
+
+
+class _ValidationBudget:
+    """Mutable per-validation work budget to prevent exponential branching or O(N^2) loops."""
+
+    def __init__(self, max_ops: int = _MAX_SCHEMA_VALIDATION_OPS) -> None:
+        self.remaining = int(max_ops)
+
+    def consume(self, cost: int = 1) -> bool:
+        self.remaining -= int(cost)
+        return self.remaining >= 0
 
 
 def _strict_pairs_hook(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -37,21 +93,53 @@ def _reject_non_finite_constant(val: str) -> Any:
     raise ValueError(f"Non-finite JSON constant '{val}' is invalid.")
 
 
+def _strict_parse_float(raw_num: str) -> Decimal:
+    """Parse JSON floating literal as finite Decimal, rejecting overflow (e.g. 1e999 -> Infinity)."""
+    try:
+        dec = Decimal(raw_num)
+    except InvalidOperation as exc:
+        raise ValueError(f"Invalid numeric literal {raw_num!r}.") from exc
+    if not dec.is_finite():
+        raise ValueError(f"Non-finite numeric value {raw_num!r}.")
+    if abs(dec) > Decimal("1e308"):
+        raise ValueError(f"Numeric float literal {raw_num!r} overflows finite IEEE-754 bounds.")
+    return dec
+
+
 def strict_json_loads(raw_text: str) -> Any:
-    """Parse strict RFC-8259 JSON rejecting duplicate keys and non-finite NaN/Infinity literals."""
+    """Parse strict RFC-8259 JSON rejecting duplicate keys, non-finite literals, and overflow."""
     return json.loads(
         raw_text,
         object_pairs_hook=_strict_pairs_hook,
         parse_constant=_reject_non_finite_constant,
+        parse_float=_strict_parse_float,
     )
 
 
+def _to_exact_decimal(v: Any) -> Optional[Decimal]:
+    if isinstance(v, bool):
+        return None
+    if isinstance(v, Decimal):
+        return v if v.is_finite() else None
+    if isinstance(v, int):
+        return Decimal(v)
+    if isinstance(v, float):
+        if not math.isfinite(v):
+            return None
+        return Decimal(str(v))
+    return None
+
+
 def strict_value_equals(a: Any, b: Any) -> bool:
-    """Strict equality where Python bool NEVER equals int/float (True != 1, False != 0)."""
+    """Strict equality where bool != int and huge integers retain exact arbitrary precision."""
     if isinstance(a, bool) or isinstance(b, bool):
         return isinstance(a, bool) and isinstance(b, bool) and a is b
-    if isinstance(a, (int, float)) and isinstance(b, (int, float)):
-        return float(a) == float(b)
+    if isinstance(a, (int, float, Decimal)) and isinstance(b, (int, float, Decimal)):
+        if isinstance(a, int) and isinstance(b, int):
+            return a == b
+        da = _to_exact_decimal(a)
+        db = _to_exact_decimal(b)
+        return da is not None and db is not None and da == db
     if type(a) is not type(b):
         return False
     if isinstance(a, list):
@@ -85,9 +173,19 @@ def _infer_required_keys_from_query(query: str) -> list[str]:
 def _check_json_type(value: Any, expected: str) -> bool:
     exp_low = expected.lower()
     if exp_low in ("int", "integer"):
-        return isinstance(value, int) and not isinstance(value, bool)
+        if isinstance(value, bool):
+            return False
+        if isinstance(value, int):
+            return True
+        if isinstance(value, Decimal):
+            return value.is_finite() and value == value.to_integral_value()
+        return False
     if exp_low in ("float", "number"):
-        return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(float(value))
+        if isinstance(value, bool):
+            return False
+        if isinstance(value, Decimal):
+            return value.is_finite()
+        return isinstance(value, (int, float)) and math.isfinite(float(value))
     if exp_low in ("str", "string"):
         return isinstance(value, str)
     if exp_low in ("bool", "boolean"):
@@ -99,6 +197,88 @@ def _check_json_type(value: Any, expected: str) -> bool:
     if exp_low == "null":
         return value is None
     return False
+
+
+def _validate_safe_regex(pat: Any) -> None:
+    """Validate regex pattern length, absence of ReDoS nested quantifiers/lookarounds/backrefs, and compile."""
+    if not isinstance(pat, str) or len(pat) > _MAX_PATTERN_LEN:
+        raise InvalidJsonSchemaError(f"Schema 'pattern' must be a string <= {_MAX_PATTERN_LEN} chars.")
+    if re.search(r"\\(?:[1-9]|k<)|\(\?(?:=|!|<=|<!|P=)", pat):
+        raise InvalidJsonSchemaError("Schema 'pattern' disallows lookarounds and backreferences.")
+
+    # Walk groups to detect nested variable quantifiers like (a+)+, (a*)*, (a|aa)+, (?:a+){2,}
+    group_stack: list[bool] = []
+    alt_count = 0
+    group_count = 0
+    in_char_class = False
+    i = 0
+    n = len(pat)
+    while i < n:
+        ch = pat[i]
+        if ch == "\\":
+            i += 2
+            continue
+        if in_char_class:
+            if ch == "]":
+                in_char_class = False
+            i += 1
+            continue
+        if ch == "[":
+            in_char_class = True
+            i += 1
+            continue
+        if ch == "(":
+            group_count += 1
+            if group_count > 12:
+                raise InvalidJsonSchemaError("Schema 'pattern' exceeds maximum group count (12).")
+            group_stack.append(False)
+            i += 1
+            continue
+        if ch == ")":
+            has_inner_quant = group_stack.pop() if group_stack else False
+            # Look ahead at immediate quantifier after ')'
+            j = i + 1
+            has_outer_quant = False
+            if j < n and pat[j] in ("+", "*", "?"):
+                has_outer_quant = True
+            elif j < n and pat[j] == "{":
+                m_q = re.match(r"\{(\d+)(?:,(\d*))?\}", pat[j:])
+                if m_q:
+                    lo = int(m_q.group(1))
+                    hi = m_q.group(2)
+                    if hi is not None and (hi == "" or int(hi) != lo or int(hi) > 1):
+                        has_outer_quant = True
+            if has_inner_quant and has_outer_quant:
+                raise InvalidJsonSchemaError(
+                    "Unsafe regex pattern rejected: nested variable quantifier could cause catastrophic backtracking."
+                )
+            if group_stack and (has_inner_quant or has_outer_quant):
+                group_stack[-1] = True
+            i += 1
+            continue
+        if ch == "|":
+            alt_count += 1
+            if alt_count > 16:
+                raise InvalidJsonSchemaError("Schema 'pattern' exceeds maximum alternation count (16).")
+            # Alternation inside a quantified group is risky too
+            if group_stack:
+                group_stack[-1] = True
+            i += 1
+            continue
+        if ch in ("+", "*", "{"):
+            is_var_q = True
+            if ch == "{":
+                m_q = re.match(r"\{(\d+)(?:,(\d*))?\}", pat[i:])
+                if not m_q:
+                    is_var_q = False
+            if is_var_q and group_stack:
+                group_stack[-1] = True
+        i += 1
+
+    try:
+        re.compile(pat)
+    except re.error as exc:
+        raise InvalidJsonSchemaError(f"Invalid regex pattern in schema: {exc}") from exc
 
 
 def _resolve_local_ref(ref: str, root: dict[str, Any]) -> Any:
@@ -115,7 +295,7 @@ def _resolve_local_ref(ref: str, root: dict[str, Any]) -> Any:
 
 
 def validate_json_schema_spec(schema: Any, *, root: Optional[dict[str, Any]] = None) -> None:
-    """Validate structure, types, regexes, bounds, and local-only $refs of caller JSON Schema."""
+    """Validate structure, explicit Draft-2020-12 keyword allowlist, safe regexes, bounds, and local-only $refs."""
     if not isinstance(schema, dict):
         raise InvalidJsonSchemaError("expected_json_schema must be a JSON object dictionary.")
     root_schema = root or schema
@@ -133,6 +313,10 @@ def validate_json_schema_spec(schema: Any, *, root: Optional[dict[str, Any]] = N
         if not isinstance(node, dict):
             raise InvalidJsonSchemaError(f"Invalid JSON Schema node type {type(node).__name__}.")
 
+        unknown = [str(k) for k in node.keys() if str(k) not in _SUPPORTED_SCHEMA_KEYWORDS]
+        if unknown:
+            raise InvalidJsonSchemaError(f"Unsupported JSON Schema keyword(s): {unknown}.")
+
         if "$ref" in node:
             target = _resolve_local_ref(node["$ref"], root_schema)
             if not isinstance(target, (dict, bool)):
@@ -144,33 +328,43 @@ def validate_json_schema_spec(schema: Any, *, root: Optional[dict[str, Any]] = N
             if not t_list or not all(isinstance(t, str) and t.lower() in _VALID_JSON_SCHEMA_TYPES for t in t_list):
                 raise InvalidJsonSchemaError(f"Unsupported or invalid JSON Schema type {t_spec!r}.")
 
+        if "enum" in node:
+            en = node["enum"]
+            if not isinstance(en, list) or not en:
+                raise InvalidJsonSchemaError("Schema 'enum' must be a non-empty list.")
+
+        if "uniqueItems" in node and not isinstance(node["uniqueItems"], bool):
+            raise InvalidJsonSchemaError("Schema 'uniqueItems' must be a boolean.")
+
         for num_kw in ("minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf"):
             if num_kw in node:
                 nv = node[num_kw]
-                if isinstance(nv, bool) or not isinstance(nv, (int, float)) or not math.isfinite(float(nv)):
+                if isinstance(nv, bool) or not isinstance(nv, (int, float, Decimal)) or _to_exact_decimal(nv) is None:
                     raise InvalidJsonSchemaError(f"Schema keyword '{num_kw}' requires a finite number.")
-                if num_kw == "multipleOf" and float(nv) <= 0.0:
+                if num_kw == "multipleOf" and _to_exact_decimal(nv) <= 0:  # type: ignore[operator]
                     raise InvalidJsonSchemaError("Schema keyword 'multipleOf' must be > 0.")
 
-        for int_kw in ("minLength", "maxLength", "minItems", "maxItems", "minProperties", "maxProperties"):
+        for int_kw in ("minLength", "maxLength", "minItems", "maxItems", "minProperties", "maxProperties", "minContains", "maxContains"):
             if int_kw in node:
                 iv = node[int_kw]
                 if isinstance(iv, bool) or not isinstance(iv, int) or iv < 0:
                     raise InvalidJsonSchemaError(f"Schema keyword '{int_kw}' requires a non-negative integer.")
 
         if "pattern" in node:
-            pat = node["pattern"]
-            if not isinstance(pat, str) or len(pat) > _MAX_PATTERN_LEN:
-                raise InvalidJsonSchemaError(f"Schema 'pattern' must be a string <= {_MAX_PATTERN_LEN} chars.")
-            try:
-                re.compile(pat)
-            except re.error as exc:
-                raise InvalidJsonSchemaError(f"Invalid regex pattern in schema: {exc}") from exc
+            _validate_safe_regex(node["pattern"])
 
         if "required" in node:
             req = node["required"]
             if not isinstance(req, list) or not all(isinstance(r, str) for r in req):
                 raise InvalidJsonSchemaError("Schema 'required' must be a list of strings.")
+
+        if "dependentRequired" in node:
+            dep = node["dependentRequired"]
+            if not isinstance(dep, dict) or not all(
+                isinstance(k, str) and isinstance(v, list) and all(isinstance(x, str) for x in v)
+                for k, v in dep.items()
+            ):
+                raise InvalidJsonSchemaError("Schema 'dependentRequired' must map keys to lists of strings.")
 
         if "properties" in node:
             props = node["properties"]
@@ -192,6 +386,10 @@ def validate_json_schema_spec(schema: Any, *, root: Optional[dict[str, Any]] = N
             else:
                 _walk(items, depth + 1)
 
+        for kw in ("contains", "if", "then", "else", "not"):
+            if kw in node:
+                _walk(node[kw], depth + 1)
+
         for defs_kw in ("$defs", "definitions"):
             if defs_kw in node:
                 defs = node[defs_kw]
@@ -208,10 +406,25 @@ def validate_json_schema_spec(schema: Any, *, root: Optional[dict[str, Any]] = N
                 for sub in comb:
                     _walk(sub, depth + 1)
 
-        if "not" in node:
-            _walk(node["not"], depth + 1)
-
     _walk(schema, 0)
+
+
+def _canonical_unique_key(val: Any) -> Any:
+    """Canonical hashable representation for O(N) uniqueItems checks distinguishing bool vs int cleanly."""
+    if val is None:
+        return ("null", None)
+    if isinstance(val, bool):
+        return ("bool", val)
+    if isinstance(val, (int, float, Decimal)):
+        d = _to_exact_decimal(val)
+        return ("num", d.normalize() if d is not None else str(val))
+    if isinstance(val, str):
+        return ("str", val)
+    if isinstance(val, list):
+        return ("list", tuple(_canonical_unique_key(x) for x in val))
+    if isinstance(val, dict):
+        return ("dict", tuple(sorted((k, _canonical_unique_key(v)) for k, v in val.items())))
+    return ("other", repr(val))
 
 
 def _validate_against_schema(
@@ -224,7 +437,14 @@ def _validate_against_schema(
     *,
     visited_refs: frozenset[tuple[int, str]] = frozenset(),
     depth: int = 0,
+    budget: Optional[_ValidationBudget] = None,
 ) -> None:
+    if budget is None:
+        budget = _ValidationBudget()
+    if not budget.consume(1):
+        failures.append("constraint_violation")
+        issues.append(f"{path}: exceeded JSON Schema validation computational budget.")
+        return
     if depth > _MAX_SCHEMA_DEPTH + 4:
         failures.append("formatting_violation")
         issues.append(f"{path}: exceeded schema validation recursion depth.")
@@ -255,6 +475,7 @@ def _validate_against_schema(
             issues,
             visited_refs=visited_refs | {guard_key},
             depth=depth + 1,
+            budget=budget,
         )
 
     if "type" in schema:
@@ -275,27 +496,36 @@ def _validate_against_schema(
             failures.append("constraint_violation")
             issues.append(f"{path}: value {value!r} != const {schema['const']!r}.")
 
-    # Numeric constraints (bool never treated as int/number)
-    if isinstance(value, (int, float)) and not isinstance(value, bool):
-        fval = float(value)
-        if "minimum" in schema and fval < float(schema["minimum"]):
-            failures.append("constraint_violation")
-            issues.append(f"{path}: {value} < minimum {schema['minimum']}.")
-        if "exclusiveMinimum" in schema and fval <= float(schema["exclusiveMinimum"]):
-            failures.append("constraint_violation")
-            issues.append(f"{path}: {value} <= exclusiveMinimum {schema['exclusiveMinimum']}.")
-        if "maximum" in schema and fval > float(schema["maximum"]):
-            failures.append("constraint_violation")
-            issues.append(f"{path}: {value} > maximum {schema['maximum']}.")
-        if "exclusiveMaximum" in schema and fval >= float(schema["exclusiveMaximum"]):
-            failures.append("constraint_violation")
-            issues.append(f"{path}: {value} >= exclusiveMaximum {schema['exclusiveMaximum']}.")
-        if "multipleOf" in schema:
-            step = float(schema["multipleOf"])
-            rem = math.remainder(fval, step)
-            if abs(rem) > 1e-9:
+    # Numeric constraints (exact Decimal comparison; bool never treated as int/number)
+    dval = _to_exact_decimal(value)
+    if dval is not None:
+        if "minimum" in schema:
+            b = _to_exact_decimal(schema["minimum"])
+            if b is not None and dval < b:
                 failures.append("constraint_violation")
-                issues.append(f"{path}: {value} is not a multiple of {step}.")
+                issues.append(f"{path}: {value} < minimum {schema['minimum']}.")
+        if "exclusiveMinimum" in schema:
+            b = _to_exact_decimal(schema["exclusiveMinimum"])
+            if b is not None and dval <= b:
+                failures.append("constraint_violation")
+                issues.append(f"{path}: {value} <= exclusiveMinimum {schema['exclusiveMinimum']}.")
+        if "maximum" in schema:
+            b = _to_exact_decimal(schema["maximum"])
+            if b is not None and dval > b:
+                failures.append("constraint_violation")
+                issues.append(f"{path}: {value} > maximum {schema['maximum']}.")
+        if "exclusiveMaximum" in schema:
+            b = _to_exact_decimal(schema["exclusiveMaximum"])
+            if b is not None and dval >= b:
+                failures.append("constraint_violation")
+                issues.append(f"{path}: {value} >= exclusiveMaximum {schema['exclusiveMaximum']}.")
+        if "multipleOf" in schema:
+            step = _to_exact_decimal(schema["multipleOf"])
+            if step is not None and step > 0:
+                rem = dval % step
+                if rem != 0:
+                    failures.append("constraint_violation")
+                    issues.append(f"{path}: {value} is not a multiple of {float(step)}.")
 
     # String constraints
     if isinstance(value, str):
@@ -305,8 +535,11 @@ def _validate_against_schema(
         if "maxLength" in schema and len(value) > int(schema["maxLength"]):
             failures.append("constraint_violation")
             issues.append(f"{path}: string length {len(value)} > maxLength {schema['maxLength']}.")
-        if "pattern" in schema and len(value) <= 16_384:
-            if not re.search(str(schema["pattern"]), value):
+        if "pattern" in schema:
+            if len(value) > 4096:
+                failures.append("constraint_violation")
+                issues.append(f"{path}: string length {len(value)} exceeds pattern match input limit (4096).")
+            elif not re.search(str(schema["pattern"]), value):
                 failures.append("constraint_violation")
                 issues.append(f"{path}: string did not match pattern {schema['pattern']!r}.")
 
@@ -319,12 +552,38 @@ def _validate_against_schema(
             failures.append("constraint_violation")
             issues.append(f"{path}: array length {len(value)} > maxItems {schema['maxItems']}.")
         if schema.get("uniqueItems") is True:
-            for i in range(len(value)):
-                for j in range(i + 1, len(value)):
-                    if strict_value_equals(value[i], value[j]):
-                        failures.append("constraint_violation")
-                        issues.append(f"{path}: duplicate array items violate uniqueItems.")
-                        break
+            seen_items: set[Any] = set()
+            for elem in value:
+                if not budget.consume(1):
+                    failures.append("constraint_violation")
+                    issues.append(f"{path}: uniqueItems budget exceeded.")
+                    break
+                ck = _canonical_unique_key(elem)
+                if ck in seen_items:
+                    failures.append("constraint_violation")
+                    issues.append(f"{path}: duplicate array items violate uniqueItems.")
+                    break
+                seen_items.add(ck)
+        if "contains" in schema:
+            c_sub = schema["contains"]
+            c_matches = 0
+            for idx, elem in enumerate(value):
+                tmp_f: list[ResponseFailureCategory] = []
+                tmp_i: list[str] = []
+                _validate_against_schema(
+                    elem, c_sub, root, f"{path}[{idx}]", tmp_f, tmp_i,
+                    visited_refs=visited_refs, depth=depth + 1, budget=budget,
+                )
+                if not tmp_f:
+                    c_matches += 1
+            min_c = int(schema.get("minContains", 1))
+            max_c = schema.get("maxContains")
+            if c_matches < min_c:
+                failures.append("constraint_violation")
+                issues.append(f"{path}: contains matched {c_matches} items (< minContains {min_c}).")
+            if max_c is not None and c_matches > int(max_c):
+                failures.append("constraint_violation")
+                issues.append(f"{path}: contains matched {c_matches} items (> maxContains {int(max_c)}).")
         if "items" in schema:
             items_spec = schema["items"]
             if isinstance(items_spec, list):
@@ -332,13 +591,13 @@ def _validate_against_schema(
                     if idx < len(value):
                         _validate_against_schema(
                             value[idx], sub_schema, root, f"{path}[{idx}]", failures, issues,
-                            visited_refs=visited_refs, depth=depth + 1,
+                            visited_refs=visited_refs, depth=depth + 1, budget=budget,
                         )
             else:
                 for idx, elem in enumerate(value):
                     _validate_against_schema(
                         elem, items_spec, root, f"{path}[{idx}]", failures, issues,
-                        visited_refs=visited_refs, depth=depth + 1,
+                        visited_refs=visited_refs, depth=depth + 1, budget=budget,
                     )
 
     # Object constraints
@@ -356,12 +615,20 @@ def _validate_against_schema(
             failures.append("missing_required_fields")
             issues.append(f"{path}: missing required keys {missing}.")
 
+        dep_req = schema.get("dependentRequired") or {}
+        for trig_k, req_deps in dep_req.items():
+            if trig_k in value:
+                miss_deps = [dk for dk in req_deps if dk not in value]
+                if miss_deps:
+                    failures.append("missing_required_fields")
+                    issues.append(f"{path}: property '{trig_k}' requires dependent fields {miss_deps}.")
+
         props = schema.get("properties") or {}
         for k, sub_schema in props.items():
             if k in value:
                 _validate_against_schema(
                     value[k], sub_schema, root, f"{path}.{k}", failures, issues,
-                    visited_refs=visited_refs, depth=depth + 1,
+                    visited_refs=visited_refs, depth=depth + 1, budget=budget,
                 )
 
         if "additionalProperties" in schema:
@@ -374,15 +641,33 @@ def _validate_against_schema(
                 for k in extras:
                     _validate_against_schema(
                         value[k], ap, root, f"{path}.{k}", failures, issues,
-                        visited_refs=visited_refs, depth=depth + 1,
+                        visited_refs=visited_refs, depth=depth + 1, budget=budget,
                     )
 
-    # Combinators
+    # Conditionals (if / then / else) & Combinators
+    if "if" in schema:
+        cond_f: list[ResponseFailureCategory] = []
+        cond_i: list[str] = []
+        _validate_against_schema(
+            value, schema["if"], root, path, cond_f, cond_i,
+            visited_refs=visited_refs, depth=depth + 1, budget=budget,
+        )
+        if not cond_f and "then" in schema:
+            _validate_against_schema(
+                value, schema["then"], root, path, failures, issues,
+                visited_refs=visited_refs, depth=depth + 1, budget=budget,
+            )
+        elif cond_f and "else" in schema:
+            _validate_against_schema(
+                value, schema["else"], root, path, failures, issues,
+                visited_refs=visited_refs, depth=depth + 1, budget=budget,
+            )
+
     if "allOf" in schema:
         for idx, sub in enumerate(schema["allOf"]):
             _validate_against_schema(
                 value, sub, root, f"{path}<allOf[{idx}]>", failures, issues,
-                visited_refs=visited_refs, depth=depth + 1,
+                visited_refs=visited_refs, depth=depth + 1, budget=budget,
             )
     if "anyOf" in schema:
         ok_any = False
@@ -390,7 +675,8 @@ def _validate_against_schema(
             tmp_f: list[ResponseFailureCategory] = []
             tmp_i: list[str] = []
             _validate_against_schema(
-                value, sub, root, path, tmp_f, tmp_i, visited_refs=visited_refs, depth=depth + 1
+                value, sub, root, path, tmp_f, tmp_i,
+                visited_refs=visited_refs, depth=depth + 1, budget=budget,
             )
             if not tmp_f:
                 ok_any = True
@@ -404,7 +690,8 @@ def _validate_against_schema(
             tmp_f = []
             tmp_i = []
             _validate_against_schema(
-                value, sub, root, path, tmp_f, tmp_i, visited_refs=visited_refs, depth=depth + 1
+                value, sub, root, path, tmp_f, tmp_i,
+                visited_refs=visited_refs, depth=depth + 1, budget=budget,
             )
             if not tmp_f:
                 matches += 1
@@ -415,7 +702,8 @@ def _validate_against_schema(
         tmp_f = []
         tmp_i = []
         _validate_against_schema(
-            value, schema["not"], root, path, tmp_f, tmp_i, visited_refs=visited_refs, depth=depth + 1
+            value, schema["not"], root, path, tmp_f, tmp_i,
+            visited_refs=visited_refs, depth=depth + 1, budget=budget,
         )
         if not tmp_f:
             failures.append("constraint_violation")

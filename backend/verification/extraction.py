@@ -130,6 +130,46 @@ def _parse_source_field_codes(source: str) -> list[dict[str, Any]]:
     return entries
 
 
+def _resolve_target_field_candidates(
+    target_base: str, source_pairs: list[dict[str, Any]]
+) -> tuple[list[str], bool]:
+    """Resolve candidate positive codes for target_base and flag ambiguous multi-qualifier matches.
+
+    Returns (allowed_positive_codes, is_ambiguous).
+    """
+    if not target_base or not source_pairs:
+        return [], False
+    exact_pos: list[str] = list(
+        dict.fromkeys(
+            e["code"] for e in source_pairs if e["field_base"] == target_base and not e["negated"]
+        )
+    )
+    qualified_pos: list[str] = list(
+        dict.fromkeys(
+            e["code"]
+            for e in source_pairs
+            if e["field_base"].endswith(f"_{target_base}") and not e["negated"]
+        )
+    )
+    if exact_pos:
+        # Unqualified exact match alongside competing qualified variants (or multiple exact values) is ambiguous
+        if len(exact_pos) > 1 or (qualified_pos and set(qualified_pos) - set(exact_pos)):
+            merged = list(dict.fromkeys([*exact_pos, *qualified_pos]))
+            return merged, True
+        return exact_pos, False
+    if qualified_pos:
+        if len(qualified_pos) > 1:
+            return qualified_pos, True
+        only_entry = next(
+            e for e in source_pairs if e["field_base"].endswith(f"_{target_base}") and not e["negated"]
+        )
+        prefix = only_entry["field_base"][: -(len(target_base) + 1)]
+        if prefix in ("previous", "old", "former", "prior", "cancelled", "expired", "deprecated"):
+            return qualified_pos, True
+        return qualified_pos, False
+    return [], False
+
+
 def _is_code_negated_in_source(code: str, source: str) -> bool:
     """Return True when source explicitly negates code without an overriding positive assertion."""
     has_neg = False
@@ -297,11 +337,22 @@ class ExtractionVerifier(BaseVerifier):
                         recovery_recommended=True,
                     )
                 if target_base and source_pairs:
-                    target_pos = [
-                        e["code"]
-                        for e in source_pairs
-                        if e["field_base"] == target_base and not e["negated"]
-                    ]
+                    target_pos, is_ambiguous = _resolve_target_field_candidates(target_base, source_pairs)
+                    if is_ambiguous:
+                        return VerificationResult(
+                            status="UNCERTAIN",
+                            method=self.name,
+                            scope="source_extraction_grounding",
+                            format_valid=True,
+                            semantic_verified=False,
+                            passed=None,
+                            evidence=f"Ambiguous extraction target '{target_field_raw}': source contains multiple qualified candidates {target_pos}.",
+                            failure_categories=["unsupported_extracted_info", "constraint_violation"],
+                            verification_latency_ms=(time.perf_counter() - t0) * 1000.0,
+                            uncertainty=0.5,
+                            recovery_recommended=True,
+                            details={"ambiguous_candidates": target_pos, "got": val},
+                        )
                     if target_pos and val.upper() not in target_pos:
                         return VerificationResult(
                             status="INVALID",
@@ -401,11 +452,22 @@ class ExtractionVerifier(BaseVerifier):
                     details={"negated_in_source": [code]},
                 )
             if target_base and source_pairs:
-                target_pos = [
-                    e["code"]
-                    for e in source_pairs
-                    if e["field_base"] == target_base and not e["negated"]
-                ]
+                target_pos, is_ambiguous = _resolve_target_field_candidates(target_base, source_pairs)
+                if is_ambiguous:
+                    return VerificationResult(
+                        status="UNCERTAIN",
+                        method=self.name,
+                        scope="source_extraction_grounding",
+                        format_valid=True,
+                        semantic_verified=False,
+                        passed=None,
+                        evidence=f"Ambiguous extraction target '{target_field_raw}': source contains multiple qualified candidates {target_pos}.",
+                        failure_categories=["unsupported_extracted_info", "constraint_violation"],
+                        verification_latency_ms=(time.perf_counter() - t0) * 1000.0,
+                        uncertainty=0.5,
+                        recovery_recommended=True,
+                        details={"ambiguous_candidates": target_pos, "got": code},
+                    )
                 if target_pos and code not in target_pos:
                     return VerificationResult(
                         status="INVALID",

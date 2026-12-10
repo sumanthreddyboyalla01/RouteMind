@@ -159,9 +159,7 @@ class VerificationEngine:
                 status="ERROR",
                 method="+".join(r.method for r in sub_results),
                 scope=errors[0].scope,
-                format_valid=all(r.format_valid is not False for r in sub_results)
-                if any(r.format_valid is not None for r in sub_results)
-                else None,
+                format_valid=False if any(r.format_valid is False for r in sub_results) else None,
                 semantic_verified=False,
                 passed=False,
                 evidence=" || ".join(r.evidence for r in errors),
@@ -175,7 +173,14 @@ class VerificationEngine:
                 },
             )
 
-        if verified and all(r.format_valid is not False for r in sub_results):
+        if (
+            verified
+            and all(r.format_valid is not False for r in sub_results)
+            and not any(
+                r.status == "UNCERTAIN" and "unsupported_verification" in r.failure_categories
+                for r in domain_results
+            )
+        ):
             primary = verified[0]
             # Preserve format_only / unverified flags ONLY if no semantic check failed; clear auxiliary overlap flag
             clean_failures = [c for c in all_failures if c != "unverified_factual_statement"]

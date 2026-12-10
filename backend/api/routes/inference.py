@@ -121,17 +121,29 @@ async def api_stream(
     _ensure_ollama_or_503(orch)
     req_id = f"req_{uuid.uuid4().hex[:12]}"
     loop = asyncio.get_running_loop()
-    queue: asyncio.Queue[tuple[str, dict[str, Any]] | None] = asyncio.Queue(maxsize=512)
+    queue: asyncio.Queue[tuple[str, dict[str, Any]]] = asyncio.Queue(maxsize=512)
+    worker_done = asyncio.Event()
+    terminal_event: list[tuple[str, dict[str, Any]]] = []
 
-    def _safe_enqueue(item: tuple[str, dict[str, Any]] | None) -> None:
+    def _safe_enqueue(item: tuple[str, dict[str, Any]]) -> None:
         try:
             queue.put_nowait(item)
         except asyncio.QueueFull:
+            # Drop excess intermediate deltas gracefully under slow reader; terminal event delivered out-of-band
             pass
+
+    def _finish_stream(term_evt: tuple[str, dict[str, Any]]) -> None:
+        if not terminal_event:
+            terminal_event.append(term_evt)
+        worker_done.set()
 
     def _emit(evt: str, payload: dict[str, Any]) -> None:
         if not loop.is_closed():
             loop.call_soon_threadsafe(_safe_enqueue, (evt, {"request_id": req_id, **payload}))
+
+    def _emit_terminal(evt: str, payload: dict[str, Any]) -> None:
+        if not loop.is_closed():
+            loop.call_soon_threadsafe(_finish_stream, (evt, {"request_id": req_id, **payload}))
 
     def _on_chunk(ch: StreamChunk) -> None:
         if not body.verified_mode and ch.delta_text:
@@ -145,6 +157,7 @@ async def api_stream(
 
     def _run_sync() -> None:
         emitted_stages: set[str] = set()
+        term_sent = False
 
         def _track_stage(evt: str, payload: dict[str, Any]) -> None:
             emitted_stages.add(evt)
@@ -220,13 +233,14 @@ async def api_stream(
                 )
 
             if resp.status in ("cancelled", "partial_cancelled"):
-                _emit("request.cancelled", resp.model_dump())
+                _emit_terminal("request.cancelled", resp.model_dump())
             elif resp.status in ("failed", "timeout", "partial_timeout", "resource_blocked", "queue_rejected"):
-                _emit("request.failed", resp.model_dump())
+                _emit_terminal("request.failed", resp.model_dump())
             else:
-                _emit("request.completed", resp.model_dump())
+                _emit_terminal("request.completed", resp.model_dump())
+            term_sent = True
         except Exception as exc:
-            _emit(
+            _emit_terminal(
                 "request.failed",
                 {
                     "status": "failed",
@@ -234,9 +248,17 @@ async def api_stream(
                     "error_message": f"Inference stream failed safely ({type(exc).__name__}). Check local server logs.",
                 },
             )
+            term_sent = True
         finally:
-            if not loop.is_closed():
-                loop.call_soon_threadsafe(_safe_enqueue, None)
+            if not term_sent:
+                _emit_terminal(
+                    "request.failed",
+                    {
+                        "status": "failed",
+                        "error_type": "StreamAborted",
+                        "error_message": "Inference stream terminated cleanly.",
+                    },
+                )
 
     worker_task = asyncio.create_task(asyncio.to_thread(_run_sync))
 
@@ -246,14 +268,20 @@ async def api_stream(
                 if await request.is_disconnected():
                     orch.cancel(req_id)
                     break
+                while not queue.empty():
+                    evt_name, payload = queue.get_nowait()
+                    yield _sse_frame(evt_name, payload)
+                if worker_done.is_set() and queue.empty():
+                    if terminal_event:
+                        evt_name, payload = terminal_event[0]
+                        yield _sse_frame(evt_name, payload)
+                    break
                 try:
-                    item = await asyncio.wait_for(queue.get(), timeout=0.5)
+                    item = await asyncio.wait_for(queue.get(), timeout=0.25)
+                    evt_name, payload = item
+                    yield _sse_frame(evt_name, payload)
                 except asyncio.TimeoutError:
                     continue
-                if item is None:
-                    break
-                evt_name, payload = item
-                yield _sse_frame(evt_name, payload)
         finally:
             if not worker_task.done():
                 orch.cancel(req_id)

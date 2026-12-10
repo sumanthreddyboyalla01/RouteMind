@@ -77,39 +77,175 @@ class LiveTelemetryRecord(BaseModel):
 
 
 _REDACTED_TEXT = "[REDACTED_DEFAULT_PRIVACY]"
-_SENSITIVE_TELEMETRY_KEYS = frozenset(
+_ALLOWED_VERIFICATION_KEYS = frozenset(
     {
-        "opt_in_query_text",
-        "opt_in_response_text",
-        "evidence",
-        "details",
-        "deterministic_answer",
-        "matched",
-        "ungrounded",
-        "conflicting_codes",
-        "expected_for_field",
-        "parsed_keys",
-        "prompt",
-        "response_text",
-        "source_text",
-        "system_prompt",
-        "conversation_context",
-        "raw_text",
+        "status",
+        "method",
+        "scope",
+        "format_valid",
+        "semantic_verified",
+        "passed",
+        "failure_categories",
+        "verification_latency_ms",
+        "uncertainty",
+        "recovery_recommended",
+        "from_cache",
+        "reverified",
+        "similarity",
+        "requirement_results",
+    }
+)
+_ALLOWED_ATTEMPT_KEYS = frozenset(
+    {
+        "attempt_index",
+        "model_id",
+        "model_digest",
+        "latency_ms",
+        "generated_tokens",
+        "prompt_tokens",
+        "tokens_per_second",
+        "verification_status",
+        "verification_scope",
+        "failure_categories",
+        "model_switch_ms",
+        "was_recovery",
+        "recovery_action",
+        "status",
+    }
+)
+_ALLOWED_SCORE_KEYS = frozenset(
+    {
+        "model_id",
+        "feasible",
+        "p_correct_calibrated",
+        "pred_latency_ms",
+        "pred_memory_mb",
+        "utility_score",
+        "estimated_total_latency_ms",
+        "model_transition_ms",
+    }
+)
+_ALLOWED_TOP_LEVEL_KEYS = frozenset(
+    {
+        "request_id",
+        "timestamp_utc",
+        "query_sha256",
+        "query_chars",
+        "policy_name",
+        "routing_backend",
+        "router_artifact_version",
+        "degraded_reason",
+        "selected_candidate",
+        "excluded_candidates",
+        "candidate_selection_scores",
+        "feature_extraction_ms",
+        "embedding_cache_status",
+        "queue_wait_ms",
+        "routing_decision_ms",
+        "routing_overhead_ms",
+        "model_load_ms",
+        "model_switch_ms",
+        "time_to_first_token_ms",
+        "generation_duration_ms",
+        "inference_runtime_ms",
+        "total_user_latency_ms",
+        "actual_prompt_tokens",
+        "actual_generated_tokens",
+        "tokens_per_second",
+        "pre_inference_available_ram_mb",
+        "sampled_peak_system_ram_mb",
+        "sampled_peak_process_tree_private_mb",
+        "embedding_memory_delta_mb",
+        "resource_guard_events",
+        "outcome_status",
+        "abstention_reason",
+        "error_type",
+        "initial_selected_model",
+        "final_selected_model",
+        "final_source",
+        "attempt_count",
+        "attempts",
+        "recovery_action",
+        "recovery_reason",
+        "initial_verification",
+        "final_verification",
+        "verification_scope",
+        "verification_duration_ms",
+        "response_cache_lookup_ms",
+        "response_cache_status",
+        "cache_rejection_reasons",
+        "cache_admission_status",
+        "total_model_switches",
+        "total_generated_tokens_all_attempts",
+        "budget_exhaustion_reason",
     }
 )
 
 
+def _filter_dict_allowlist(d: dict[str, Any], allowed: frozenset[str]) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    for k, v in d.items():
+        if k not in allowed:
+            continue
+        if k == "requirement_results" and isinstance(v, list):
+            out[k] = [
+                _filter_dict_allowlist(item, frozenset({"method", "scope", "status", "format_valid", "semantic_verified"}))
+                for item in v
+                if isinstance(item, dict)
+            ]
+        elif isinstance(v, dict):
+            out[k] = {sk: sv for sk, sv in v.items() if isinstance(sv, (int, float, bool, type(None))) or sk in ("method", "scope", "status")}
+        else:
+            out[k] = v
+    return out
+
+
 def sanitize_telemetry_structure(val: Any) -> Any:
-    """Recursively strip nested user content, extraction values, and verifier evidence."""
+    """Apply strict schema-allowlisted sanitization so unknown or raw free-text fields never persist by default."""
+    if isinstance(val, list):
+        out_list = []
+        for item in val:
+            if isinstance(item, dict):
+                if "attempt_index" in item or "verification_status" in item:
+                    out_list.append(_filter_dict_allowlist(item, _ALLOWED_ATTEMPT_KEYS))
+                elif "p_correct_calibrated" in item or "utility_score" in item:
+                    out_list.append(_filter_dict_allowlist(item, _ALLOWED_SCORE_KEYS))
+                else:
+                    out_list.append(sanitize_telemetry_structure(item))
+            else:
+                out_list.append(item)
+        return out_list
     if isinstance(val, dict):
+        # Single verification result dict vs full top-level record
+        if "method" in val and "scope" in val and "request_id" not in val:
+            return _filter_dict_allowlist(val, _ALLOWED_VERIFICATION_KEYS)
+        if "attempt_index" in val and "request_id" not in val:
+            return _filter_dict_allowlist(val, _ALLOWED_ATTEMPT_KEYS)
         cleaned: dict[str, Any] = {}
         for k, v in val.items():
-            if str(k) in _SENSITIVE_TELEMETRY_KEYS:
+            if k not in _ALLOWED_TOP_LEVEL_KEYS:
                 continue
-            cleaned[k] = sanitize_telemetry_structure(v)
+            if k in ("initial_verification", "final_verification") and isinstance(v, dict):
+                cleaned[k] = _filter_dict_allowlist(v, _ALLOWED_VERIFICATION_KEYS)
+            elif k == "attempts" and isinstance(v, list):
+                cleaned[k] = [
+                    _filter_dict_allowlist(a, _ALLOWED_ATTEMPT_KEYS)
+                    for a in v
+                    if isinstance(a, dict)
+                ]
+            elif k == "candidate_selection_scores" and isinstance(v, list):
+                cleaned[k] = [
+                    _filter_dict_allowlist(s, _ALLOWED_SCORE_KEYS)
+                    for s in v
+                    if isinstance(s, dict)
+                ]
+            elif k == "excluded_candidates" and isinstance(v, dict):
+                cleaned[k] = {str(ek): str(ev)[:64] for ek, ev in v.items()}
+            elif k == "recovery_reason" and isinstance(v, str):
+                cleaned[k] = _sanitize_recovery_reason(v)
+            else:
+                cleaned[k] = v
         return cleaned
-    if isinstance(val, list):
-        return [sanitize_telemetry_structure(x) for x in val]
     return val
 
 
