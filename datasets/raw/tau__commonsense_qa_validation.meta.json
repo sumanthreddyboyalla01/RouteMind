@@ -1,0 +1,10 @@
+{
+  "dataset": "tau/commonsense_qa",
+  "config": "default",
+  "split": "validation",
+  "license": "MIT",
+  "url": "https://huggingface.co/datasets/tau/commonsense_qa",
+  "sha": "94630fe30d",
+  "fetched_at_utc": "2026-12-09T15:03:28.298868+00:00",
+  "row_count": 70
+}

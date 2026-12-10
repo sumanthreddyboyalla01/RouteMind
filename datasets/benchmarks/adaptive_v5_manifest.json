@@ -1,0 +1,23 @@
+{
+  "corpus_version": "adaptive_v5.0.0",
+  "total_unique": 120,
+  "dev_count": 43,
+  "eval_count": 77,
+  "overlap_with_phase1_to_4": 0,
+  "categories": {
+    "arithmetic": 18,
+    "basic_coding": 12,
+    "classification": 14,
+    "constraint_satisfaction": 14,
+    "information_extraction": 16,
+    "logical_reasoning": 9,
+    "reading_comprehension": 9,
+    "structured_json_generation": 16,
+    "unsupported_open_ended": 12
+  },
+  "sha256": {
+    "corpus": "d3b794adee63d75767612287c613ecc809ef7799ac0e0f778c1e918e9d563775",
+    "dev": "ae6ecca6da07b46bba16e0e6c4c585697815e18da8fc0170f8577d87080b0e16",
+    "eval": "7157d519d661d1f2178b9c43a5a80973de0fa3f601b4e566e6c53901bdc5a0fc"
+  }
+}

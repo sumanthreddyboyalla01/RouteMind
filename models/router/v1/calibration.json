@@ -1,0 +1,7 @@
+{
+  "method": "temperature_scaling",
+  "temperature": 1.0155,
+  "fitted": true,
+  "calibration_samples": 300,
+  "limited_data_warning": null
+}

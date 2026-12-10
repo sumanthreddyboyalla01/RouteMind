@@ -1,0 +1,21 @@
+# Core Phase 1-3 runtime & exported router inference dependencies (free, open-source, minimal)
+httpx>=0.27.0,<1.0.0
+pydantic>=2.6.0,<3.0.0
+psutil>=5.9.8,<8.0.0
+numpy>=2.0.0,<3.0.0
+
+# Phase 3 semantic embeddings, neural training, calibration & plots
+# (On CPU-only Windows hosts, install PyTorch CPU wheel via:
+#  python -m pip install torch --index-url https://download.pytorch.org/whl/cpu)
+torch>=2.5.0
+scikit-learn>=1.5.0,<2.0.0
+scipy>=1.14.0,<2.0.0
+sentence-transformers>=3.0.0,<7.0.0
+matplotlib>=3.9.0,<4.0.0
+
+# Phase 6 FastAPI web control plane (local-only 127.0.0.1 binding)
+fastapi>=0.115.0,<1.0.0
+uvicorn>=0.32.0,<1.0.0
+
+# Testing
+pytest>=8.0.0,<10.0.0

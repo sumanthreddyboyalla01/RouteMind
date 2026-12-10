@@ -1,0 +1,20 @@
+{
+  "mode": "balanced",
+  "min_confidence_threshold": 0.45,
+  "latency_penalty_weight": 0.15,
+  "memory_penalty_weight": 0.05,
+  "log_latency_min": 4.941503047943115,
+  "log_latency_max": 13.132954597473145,
+  "memory_min_mb": 713.25390625,
+  "memory_max_mb": 1816.8671875,
+  "allow_fallback_below_confidence": true,
+  "safety_policy": {
+    "min_available_ram_mb": 2048.0,
+    "min_available_ram_loaded_mb": 1024.0,
+    "max_ram_percent": 90.0,
+    "critical_ram_percent": 95.0,
+    "sustained_pressure_samples": 3,
+    "safety_margin_mb": 512.0,
+    "abort_on_critical_pressure": true
+  }
+}

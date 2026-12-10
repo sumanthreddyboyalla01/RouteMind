@@ -1,0 +1,42 @@
+{
+  "name": "routemind-frontend",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 5173 --strictPort",
+    "build": "tsc -b && vite build",
+    "build:demo": "tsc -b && vite build --config vite.demo.config.ts",
+    "lint": "eslint src",
+    "preview": "vite preview --host 127.0.0.1 --port 4173 --strictPort",
+    "preview:demo": "vite preview --config vite.demo.config.ts --host 127.0.0.1 --port 4173 --strictPort",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "lucide-react": "^0.511.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "recharts": "^2.15.3"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.24.0",
+    "@tailwindcss/vite": "^4.1.4",
+    "@testing-library/jest-dom": "^6.6.3",
+    "@testing-library/react": "^16.3.0",
+    "@types/react": "^19.1.2",
+    "@types/react-dom": "^19.1.2",
+    "@vitejs/plugin-react": "^4.4.1",
+    "eslint": "^9.24.0",
+    "jsdom": "^26.1.0",
+    "playwright-core": "^1.65.2",
+    "rollup": "npm:@rollup/wasm-node@^4.70.2",
+    "tailwindcss": "^4.1.4",
+    "typescript": "^5.8.3",
+    "typescript-eslint": "^8.29.1",
+    "vite": "^6.3.2",
+    "vitest": "^3.1.2"
+  },
+  "overrides": {
+    "rollup": "npm:@rollup/wasm-node@^4.70.2"
+  }
+}

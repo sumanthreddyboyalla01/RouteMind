@@ -1,0 +1,9 @@
+{
+  "frozen_at_utc": "2026-12-09T17:07:26.053493+00:00",
+  "export_dir": "models\\router\\v1",
+  "metadata_sha256": "a87d1ac9104879c39f66c63be41675843ed6cfbea7ff2d50e075a42b6ad67375",
+  "weights_sha256": "07ce026d907c3fdf805727ca2dbf00a656581b1ac108698be9347a5be50b261d",
+  "confidence_threshold": 0.45,
+  "embedding_backend": "minilm",
+  "seed": 42
+}

@@ -1,0 +1,24 @@
+{
+  "qwen2.5:0.5b": {
+    "model_id": "qwen2.5:0.5b",
+    "parameter_billions": 0.494,
+    "file_size_mb": 379.3919744491577,
+    "quantization_level": "Q4_K_M",
+    "estimated_runtime_ram_mb": 934.109375,
+    "hist_accuracy": 0.398884239888424,
+    "hist_completion_rate": 1.0,
+    "hist_mean_latency_ms": 2699.0903705721225,
+    "hist_mean_private_mb": 837.2065354776848
+  },
+  "qwen2.5:1.5b": {
+    "model_id": "qwen2.5:1.5b",
+    "parameter_billions": 1.54,
+    "file_size_mb": 940.3819007873535,
+    "quantization_level": "Q4_K_M",
+    "estimated_runtime_ram_mb": 1816.8671875,
+    "hist_accuracy": 0.5425383542538355,
+    "hist_completion_rate": 1.0,
+    "hist_mean_latency_ms": 1014.1188910778487,
+    "hist_mean_private_mb": 1612.7180199616457
+  }
+}

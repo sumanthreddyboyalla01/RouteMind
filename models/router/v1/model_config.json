@@ -1,0 +1,14 @@
+{
+  "input_dim": 424,
+  "proj_dim": 64,
+  "hidden1": 64,
+  "hidden2": 32,
+  "dropout": 0.1,
+  "activation": "gelu",
+  "use_layernorm": true,
+  "use_fc2": false,
+  "lat_offset": 6.359217166900635,
+  "lat_scale": 1.0303431749343872,
+  "mem_offset": 1224.9622802734375,
+  "mem_scale": 398.875732421875
+}

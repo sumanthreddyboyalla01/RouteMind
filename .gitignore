@@ -1,0 +1,59 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+build/
+dist/
+
+# Virtual environments
+.venv/
+.venv-*/
+venv/
+env/
+
+# Environment & credentials
+.env
+.env.*
+*.pem
+*.key
+!.env.example
+
+# Testing & caches
+.pytest_cache/
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+*.tsbuildinfo
+
+# IDE
+.vscode/
+.idea/
+*.swp
+
+# Experiment outputs & local runtime state (never commit private telemetry/caches)
+results/*
+!results/.gitkeep
+!results/phase7_final_eval/plots/
+!results/phase7_final_eval/plots/*.png
+data/*.sqlite*
+data/*.json
+data/*.jsonl
+data/logs/
+*.log
+*.gguf
+
+# Raw upstream dataset extracts (scripts + .meta.json provenance committed instead)
+datasets/raw/*.jsonl
+
+# Frontend build & dependencies
+frontend/node_modules/
+frontend/dist/
+frontend/dist-demo/
+
+# OS
+Thumbs.db
+Desktop.ini
+.DS_Store

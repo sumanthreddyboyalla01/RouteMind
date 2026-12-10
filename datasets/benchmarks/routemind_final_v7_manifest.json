@@ -1,0 +1,56 @@
+{
+  "corpus_version": "routemind_final_v7",
+  "total_unique": 300,
+  "dev_count": 102,
+  "eval_count": 198,
+  "dev_evaluable_objective": 93,
+  "eval_evaluable_objective": 180,
+  "internal_duplicates_removed": 0,
+  "overlap_with_phase1_to_6": 0,
+  "near_dup_dev_eval": 0,
+  "categories": {
+    "arithmetic": 28,
+    "code_understanding": 27,
+    "constraint_satisfaction": 27,
+    "information_extraction": 28,
+    "logical_reasoning": 27,
+    "multi_step_reasoning": 28,
+    "nli": 27,
+    "reading_comprehension": 27,
+    "structured_json_generation": 27,
+    "text_classification": 27,
+    "unsupported_open_ended": 27
+  },
+  "dev_categories": {
+    "arithmetic": 10,
+    "code_understanding": 9,
+    "constraint_satisfaction": 9,
+    "information_extraction": 10,
+    "logical_reasoning": 9,
+    "multi_step_reasoning": 10,
+    "nli": 9,
+    "reading_comprehension": 9,
+    "structured_json_generation": 9,
+    "text_classification": 9,
+    "unsupported_open_ended": 9
+  },
+  "eval_categories": {
+    "arithmetic": 18,
+    "code_understanding": 18,
+    "constraint_satisfaction": 18,
+    "information_extraction": 18,
+    "logical_reasoning": 18,
+    "multi_step_reasoning": 18,
+    "nli": 18,
+    "reading_comprehension": 18,
+    "structured_json_generation": 18,
+    "text_classification": 18,
+    "unsupported_open_ended": 18
+  },
+  "sha256": {
+    "corpus": "8d7cd6fe3ed366c501f609a016cb0d74e74973c00f6b09118167d28ae944ddbf",
+    "dev": "e7b9205ec2b03d69ea04f96fbb08ca3475bd8dbdf74f602631b1d39271aa95f3",
+    "eval": "306f43c77e4bebcec33e459952f8997799e5cc6efe4ee15036538969ffc59938"
+  },
+  "seed": 7070
+}

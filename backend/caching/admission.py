@@ -1,0 +1,145 @@
+"""Cache admission policy enforcing completion, verification, safety, and privacy boundaries."""
+
+from __future__ import annotations
+
+import re
+from typing import Optional
+
+from pydantic import BaseModel
+
+from backend.verification.base import VerificationResult
+
+CACHE_POLICY_VERSION = "admission_v1"
+
+_SENSITIVE_PATTERNS = re.compile(
+    r"\b(?:password|secret|api[_\s]?key|bearer|ssn|social\s+security|credit\s+card|private\s+key|"
+    r"my\s+account|confidential)\b",
+    re.IGNORECASE,
+)
+_TEMPORAL_PATTERNS = re.compile(
+    r"\b(?:today|yesterday|tomorrow|current|currently|right\s+now|latest|this\s+week|this\s+year|nowadays)\b",
+    re.IGNORECASE,
+)
+
+
+class AdmissionDecision(BaseModel):
+    """Explicit admission decision separating exact-cache and semantic-cache eligibility."""
+
+    admit_exact_memory: bool
+    admit_exact_persistent: bool
+    admit_semantic: bool
+    reason: str
+    privacy_blocked: bool = False
+    temporal_blocked: bool = False
+
+
+class CacheAdmissionPolicy:
+    """Enforces strict quality, verification, privacy, and non-fragility rules for response caching."""
+
+    def __init__(
+        self,
+        persist_response_content: bool = False,
+        semantic_cache_enabled: bool = False,
+        allow_unverified_exact_cache: bool = True,
+    ) -> None:
+        self.persist_response_content = bool(persist_response_content)
+        self.semantic_cache_enabled = bool(semantic_cache_enabled)
+        self.allow_unverified_exact_cache = bool(allow_unverified_exact_cache)
+
+    def evaluate(
+        self,
+        query: str,
+        response_text: str,
+        execution_status: str,
+        done_reason: Optional[str],
+        verification: Optional[VerificationResult],
+        allow_cache_flag: bool = True,
+        persist_opt_in_override: Optional[bool] = None,
+    ) -> AdmissionDecision:
+        if not allow_cache_flag:
+            return AdmissionDecision(
+                admit_exact_memory=False,
+                admit_exact_persistent=False,
+                admit_semantic=False,
+                reason="caller_disabled_caching",
+            )
+        if execution_status != "completed":
+            return AdmissionDecision(
+                admit_exact_memory=False,
+                admit_exact_persistent=False,
+                admit_semantic=False,
+                reason=f"incomplete_or_failed_execution:{execution_status}",
+            )
+        if done_reason == "length":
+            return AdmissionDecision(
+                admit_exact_memory=False,
+                admit_exact_persistent=False,
+                admit_semantic=False,
+                reason="truncated_generation",
+            )
+        if not response_text.strip():
+            return AdmissionDecision(
+                admit_exact_memory=False,
+                admit_exact_persistent=False,
+                admit_semantic=False,
+                reason="empty_response",
+            )
+        if verification is not None and verification.status in ("INVALID", "ERROR"):
+            return AdmissionDecision(
+                admit_exact_memory=False,
+                admit_exact_persistent=False,
+                admit_semantic=False,
+                reason=f"verification_failed:{verification.status}",
+            )
+
+        sensitive = bool(_SENSITIVE_PATTERNS.search(query) or _SENSITIVE_PATTERNS.search(response_text))
+        if sensitive:
+            return AdmissionDecision(
+                admit_exact_memory=False,
+                admit_exact_persistent=False,
+                admit_semantic=False,
+                privacy_blocked=True,
+                reason="sensitive_or_confidential_content",
+            )
+
+        persist_allowed = (
+            self.persist_response_content
+            if persist_opt_in_override is None
+            else bool(persist_opt_in_override)
+        )
+
+        # Exact caching requires completion & no verification failure
+        if not self.allow_unverified_exact_cache and (
+            verification is None or verification.status != "VERIFIED"
+        ):
+            return AdmissionDecision(
+                admit_exact_memory=False,
+                admit_exact_persistent=False,
+                admit_semantic=False,
+                reason="exact_cache_requires_verified_response",
+            )
+
+        # Semantic cache is STRICTLY gated: disabled unless enabled, non-temporal, & VERIFIED!
+        temporal = bool(_TEMPORAL_PATTERNS.search(query))
+        admit_sem = False
+        sem_reason = "exact_cache_admitted"
+        if not self.semantic_cache_enabled:
+            sem_reason = "exact_admitted_semantic_disabled"
+        elif temporal:
+            sem_reason = "exact_admitted_semantic_blocked_temporal_query"
+        elif verification is None or verification.status != "VERIFIED":
+            sem_reason = (
+                "exact_admitted_semantic_blocked_unverified_scope:"
+                f"{verification.scope if verification else 'none'}"
+            )
+        else:
+            admit_sem = True
+            sem_reason = "admitted_exact_and_verified_semantic"
+
+        return AdmissionDecision(
+            admit_exact_memory=True,
+            admit_exact_persistent=persist_allowed,
+            admit_semantic=admit_sem,
+            temporal_blocked=temporal,
+            reason=sem_reason,
+        )

@@ -1,0 +1,10 @@
+{
+  "dataset": "openai/gsm8k",
+  "config": "main",
+  "split": "test",
+  "license": "MIT",
+  "url": "https://huggingface.co/datasets/openai/gsm8k",
+  "sha": "740312add8",
+  "fetched_at_utc": "2026-12-09T15:03:21.095526+00:00",
+  "row_count": 130
+}

@@ -1,0 +1,184 @@
+{
+  "dataset_version": "routemind_v2.0.0",
+  "generated_at_utc": "2026-12-09T15:14:41.875228+00:00",
+  "split_seed": 42,
+  "public_sources": [
+    {
+      "dataset": "openai/gsm8k",
+      "config": "main",
+      "split": "test",
+      "license": "MIT",
+      "url": "https://huggingface.co/datasets/openai/gsm8k",
+      "sha": "740312add8",
+      "fetched_at_utc": "2026-12-09T15:03:21.095526+00:00",
+      "row_count": 130
+    },
+    {
+      "dataset": "stanfordnlp/snli",
+      "config": "plain_text",
+      "split": "validation",
+      "license": "CC-BY-SA-4.0",
+      "url": "https://huggingface.co/datasets/stanfordnlp/snli",
+      "sha": "cdb5c3d5ee",
+      "fetched_at_utc": "2026-12-09T15:03:23.829817+00:00",
+      "row_count": 160
+    },
+    {
+      "dataset": "rajpurkar/squad",
+      "config": "plain_text",
+      "split": "validation",
+      "license": "CC-BY-SA-4.0",
+      "url": "https://huggingface.co/datasets/rajpurkar/squad",
+      "sha": "7b6d24c440",
+      "fetched_at_utc": "2026-12-09T15:14:38.920478+00:00",
+      "row_count": 800
+    },
+    {
+      "dataset": "tau/commonsense_qa",
+      "config": "default",
+      "split": "validation",
+      "license": "MIT",
+      "url": "https://huggingface.co/datasets/tau/commonsense_qa",
+      "sha": "94630fe30d",
+      "fetched_at_utc": "2026-12-09T15:03:28.298868+00:00",
+      "row_count": 70
+    }
+  ],
+  "quality_report": {
+    "raw_count": 1040,
+    "unique_count": 1017,
+    "exact_duplicates_removed": 23,
+    "normalized_duplicates_removed": 0,
+    "near_duplicate_groups": 56,
+    "near_duplicate_pairs_detected": 165,
+    "dev_corpus_overlaps_detected": 15,
+    "category_distribution": {
+      "arithmetic_reasoning": 105,
+      "code_understanding": 102,
+      "constraint_satisfaction": 101,
+      "information_extraction": 105,
+      "logical_reasoning": 104,
+      "multi_step_problem_solving": 97,
+      "natural_language_inference": 100,
+      "reading_comprehension": 100,
+      "structured_json_generation": 98,
+      "text_classification": 105
+    },
+    "source_distribution": {
+      "openai/gsm8k": 110,
+      "rajpurkar/squad": 100,
+      "stanfordnlp/snli": 100,
+      "synthetic_deterministic_generator": 657,
+      "tau/commonsense_qa": 50
+    },
+    "difficulty_distribution": {
+      "easy": 386,
+      "hard": 228,
+      "medium": 403
+    },
+    "prompt_length_stats": {
+      "min": 53.0,
+      "max": 1134.0,
+      "mean": 258.55948869223204,
+      "median": 203.0,
+      "p95": 740.0
+    }
+  },
+  "leakage_report": {
+    "passed": true,
+    "leaked_exact_prompts": 0,
+    "leaked_normalized_prompts": 0,
+    "leaked_duplicate_groups": 0,
+    "leaked_template_families": 0,
+    "dev_v1_test_overlaps": []
+  },
+  "split_counts": {
+    "train": 717,
+    "validation": 150,
+    "test": 150
+  },
+  "split_category_counts": {
+    "train": {
+      "arithmetic_reasoning": 69,
+      "code_understanding": 76,
+      "constraint_satisfaction": 68,
+      "information_extraction": 79,
+      "logical_reasoning": 70,
+      "multi_step_problem_solving": 65,
+      "natural_language_inference": 70,
+      "reading_comprehension": 69,
+      "structured_json_generation": 72,
+      "text_classification": 79
+    },
+    "validation": {
+      "arithmetic_reasoning": 18,
+      "code_understanding": 13,
+      "constraint_satisfaction": 17,
+      "information_extraction": 13,
+      "logical_reasoning": 17,
+      "multi_step_problem_solving": 16,
+      "natural_language_inference": 15,
+      "reading_comprehension": 15,
+      "structured_json_generation": 13,
+      "text_classification": 13
+    },
+    "test": {
+      "arithmetic_reasoning": 18,
+      "code_understanding": 13,
+      "constraint_satisfaction": 16,
+      "information_extraction": 13,
+      "logical_reasoning": 17,
+      "multi_step_problem_solving": 16,
+      "natural_language_inference": 15,
+      "reading_comprehension": 16,
+      "structured_json_generation": 13,
+      "text_classification": 13
+    }
+  },
+  "files": {
+    "corpus.jsonl": {
+      "path": "datasets\\processed\\corpus.jsonl",
+      "sha256": "f002611580ce0c36722b5eb25cbf06dd2527b35893b243a388f9d780bbafeb14"
+    },
+    "train.jsonl": {
+      "path": "datasets\\processed\\train.jsonl",
+      "sha256": "d3f68b11fbe895afead3c0f72fe8c4b6ebff416f66452e692abe0c012d62bb71"
+    },
+    "validation.jsonl": {
+      "path": "datasets\\processed\\validation.jsonl",
+      "sha256": "a723ae6c59946c21a3ef0fef180e725d1198b0b54a09b3a0901298f16199d704"
+    },
+    "test.jsonl": {
+      "path": "datasets\\processed\\test.jsonl",
+      "sha256": "e2e6bbbf6684676bbcaaf3cd56c45c949c023f4252822576cdca4f73db392ef1"
+    },
+    "dataset_card.md": {
+      "path": "datasets\\processed\\dataset_card.md",
+      "sha256": "b2ca8b3ea673299a0ed51f05861dfd48aca91d579dc15f8760ad791421962d40"
+    },
+    "model_performance.jsonl": {
+      "path": "datasets\\processed\\model_performance.jsonl",
+      "sha256": "7b94dc79bb956c89f4e9d5c9fa8e6a51d9f880309cd6c01ee76fd04c379a9f56"
+    },
+    "routing_targets.jsonl": {
+      "path": "datasets\\processed\\routing_targets.jsonl",
+      "sha256": "205e7330ab665e8d1a750fbe531eebba57ec44936cc6cdf5de5cafd46f9da315"
+    }
+  },
+  "benchmark_labels_summary": {
+    "experiment_dirs": [
+      "results\\exp_20261209_154629_4156f5",
+      "results\\exp_20261209_163113_255111",
+      "results\\exp_20261209_162718_fc0173",
+      "results\\exp_20261209_170813_25cd09"
+    ],
+    "candidate_models": [
+      "qwen2.5:0.5b",
+      "qwen2.5:1.5b"
+    ],
+    "benchmarked_sample_count": 1017,
+    "unbenchmarked_sample_count": 0,
+    "model_performance_rows": 2034,
+    "routing_target_rows": 1017
+  }
+}

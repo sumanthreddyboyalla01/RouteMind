@@ -1,0 +1,14 @@
+# Lean runtime dependencies for RouteMind serving & orchestration (zero external APIs)
+# Install via: python -m pip install -r requirements-runtime.txt
+fastapi>=0.115.0,<1.0.0
+uvicorn>=0.32.0,<1.0.0
+httpx>=0.27.0,<1.0.0
+pydantic>=2.6.0,<3.0.0
+psutil>=5.9.8,<8.0.0
+numpy>=2.0.0,<3.0.0
+
+# Optional for live 384-d MiniLM semantic embeddings (if omitted, degrades gracefully to heuristics):
+# torch>=2.5.0
+# tokenizers>=0.20.0
+# safetensors>=0.4.0
+# huggingface_hub>=0.25.0
