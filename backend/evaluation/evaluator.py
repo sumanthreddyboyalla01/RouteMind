@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ast
 from decimal import Decimal, InvalidOperation
+from fractions import Fraction
 import json
 import math
 import operator
@@ -16,7 +17,7 @@ from pydantic import BaseModel, Field
 
 from backend.evaluation.dataset import BenchmarkItem
 
-EVALUATOR_VERSION = "eval_v4"
+EVALUATOR_VERSION = "eval_v5"
 EvaluationStatus = Literal["correct", "incorrect", "unevaluated"]
 
 _PREFIX_RE = re.compile(
@@ -24,7 +25,7 @@ _PREFIX_RE = re.compile(
     re.IGNORECASE,
 )
 _BOXED_RE = re.compile(r"\\boxed\{([^{}]+)\}")
-_NUMBER_RE = re.compile(r"[-+]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?")
+_NUMBER_RE = re.compile(r"[-+]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:[eE][+-]?\d+)?")
 _CODE_FENCE_RE = re.compile(
     r"^\s*```(?:[a-zA-Z0-9_+-]+)?\s*\n(.*?)\n```\s*$",
     re.DOTALL,
@@ -269,12 +270,106 @@ def _evaluate_normalized_exact_match(
     )
 
 
+def _parse_eval_exact_fraction(raw_tok: Any) -> Optional[Fraction]:
+    if raw_tok is None or isinstance(raw_tok, bool):
+        return None
+    if isinstance(raw_tok, int):
+        if abs(raw_tok) > 10**18:
+            return None
+        return Fraction(raw_tok, 1)
+    s = str(raw_tok).strip().rstrip(".").replace(",", "")
+    if not s:
+        return None
+    m_frac = re.fullmatch(r"([-+]?\d+)\s*/\s*([-+]?\d+)", s)
+    if m_frac:
+        num, den = int(m_frac.group(1)), int(m_frac.group(2))
+        if den == 0 or max(abs(num), abs(den)) > 10**18:
+            return None
+        return Fraction(num, den)
+    if not re.fullmatch(r"[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?", s):
+        return None
+    try:
+        dec = Decimal(s)
+    except InvalidOperation:
+        return None
+    if not dec.is_finite():
+        return None
+    exp = dec.as_tuple().exponent
+    if isinstance(exp, int) and (exp < -30 or exp > 30):
+        return None
+    frac = Fraction(dec)
+    if abs(frac) > 10**18:
+        return None
+    return frac
+
+
+def _eval_simple_arith_exact(seg: str) -> Optional[Fraction]:
+    direct = _parse_eval_exact_fraction(seg)
+    if direct is not None:
+        return direct
+    cleaned = seg.strip().rstrip(".").replace("×", "*").replace("÷", "/").replace("−", "-")
+    if not cleaned or len(cleaned) > 160:
+        return None
+    try:
+        tree = ast.parse(cleaned, mode="eval")
+    except Exception:
+        return None
+    bin_map: dict[type[ast.operator], Any] = {
+        ast.Add: operator.add,
+        ast.Sub: operator.sub,
+        ast.Mult: operator.mul,
+        ast.Div: operator.truediv,
+    }
+    un_map: dict[type[ast.unaryop], Any] = {ast.UAdd: operator.pos, ast.USub: operator.neg}
+
+    def _ev(node: ast.AST) -> Fraction:
+        if isinstance(node, ast.Expression):
+            return _ev(node.body)
+        if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)) and not isinstance(node.value, bool):
+            src_seg = ast.get_source_segment(cleaned, node) or str(node.value)
+            fval = _parse_eval_exact_fraction(src_seg)
+            if fval is None:
+                raise ValueError("Invalid literal")
+            return fval
+        if isinstance(node, ast.UnaryOp) and type(node.op) in un_map:
+            return un_map[type(node.op)](_ev(node.operand))
+        if isinstance(node, ast.BinOp) and type(node.op) in bin_map:
+            l_v, r_v = _ev(node.left), _ev(node.right)
+            if isinstance(node.op, ast.Div) and r_v == 0:
+                raise ZeroDivisionError()
+            return bin_map[type(node.op)](l_v, r_v)
+        raise ValueError("Disallowed AST")
+
+    try:
+        res = _ev(tree)
+        if res.numerator.bit_length() > 192 or res.denominator.bit_length() > 192 or abs(res) > 10**18:
+            return None
+        return res
+    except Exception:
+        return None
+
+
 def _evaluate_numeric(item: BenchmarkItem, response_text: str) -> EvaluationResult:
-    ref_val = float(item.reference_answer)
-    if "tolerance" in item.verification_spec:
-        tol = float(item.verification_spec["tolerance"])
-    else:
-        tol = min(1e-6, max(1e-9, abs(ref_val) * 1e-4))
+    ref_frac = _parse_eval_exact_fraction(item.reference_answer)
+    if ref_frac is None:
+        return EvaluationResult(
+            item_id=item.id,
+            category=item.category,
+            evaluation_method=item.evaluation_method,
+            status="unevaluated",
+            passed=None,
+            score=0.0,
+            extracted_answer=None,
+            reference_answer=item.reference_answer,
+            reason="Non-finite or unsupported numeric reference answer",
+        )
+    has_explicit_tol = "tolerance" in item.verification_spec
+    tol_frac = (
+        Fraction(Decimal(str(item.verification_spec["tolerance"])))
+        if has_explicit_tol
+        else Fraction(0, 1)
+    )
+    ref_disp: Any = int(ref_frac.numerator) if ref_frac.denominator == 1 else item.reference_answer
     raw_resp = (response_text or "").strip()
 
     def _bad_num(reason_msg: str) -> EvaluationResult:
@@ -286,8 +381,9 @@ def _evaluate_numeric(item: BenchmarkItem, response_text: str) -> EvaluationResu
             passed=False,
             score=0.0,
             extracted_answer=None,
-            reference_answer=ref_val,
+            reference_answer=ref_disp,
             reason=reason_msg,
+            details={"evaluator_version": EVALUATOR_VERSION},
         )
 
     if _EVAL_NEGATION_RE.search(raw_resp):
@@ -310,31 +406,39 @@ def _evaluate_numeric(item: BenchmarkItem, response_text: str) -> EvaluationResu
         ).strip()
         if "=" in body:
             segs = [s.strip() for s in body.split("=")]
-            vals = [_eval_simple_arith_segment(s) for s in segs]
+            vals = [_eval_simple_arith_exact(s) for s in segs]
             if len(segs) < 2 or any(v is None for v in vals):
                 return _bad_num(f"Malformed or non-numeric equation in line: '{ln}'")
             base_v = vals[0]
             assert base_v is not None
-            if any(abs(v - base_v) > tol for v in vals[1:] if v is not None):
-                return _bad_num(f"Mathematically false equation in response: '{ln}'")
+            for rv in vals[1:]:
+                if rv is None or (rv == 0) != (base_v == 0):
+                    return _bad_num(f"Mathematically false equation in response: '{ln}'")
+                if has_explicit_tol and tol_frac > 0:
+                    lim = min(tol_frac, abs(base_v) / 2) if base_v != 0 else Fraction(0, 1)
+                    if abs(rv - base_v) > lim:
+                        return _bad_num(f"Mathematically false equation in response: '{ln}'")
+                elif rv != base_v:
+                    return _bad_num(f"Mathematically false equation in response: '{ln}'")
         elif _EVAL_IS_EQ_RE.search(body):
             rel_parts = _EVAL_IS_EQ_RE.split(body, maxsplit=1)
             if len(rel_parts) == 2:
                 lhs, rhs = rel_parts[0].strip(), rel_parts[1].strip()
-                rhs_val = _eval_simple_arith_segment(rhs)
-                lhs_val = _eval_simple_arith_segment(lhs)
-                if rhs_val is not None and lhs_val is not None and abs(lhs_val - rhs_val) > tol:
-                    return _bad_num(f"Mathematically false relational claim in response: '{ln}'")
+                rhs_val = _eval_simple_arith_exact(rhs)
+                lhs_val = _eval_simple_arith_exact(lhs)
+                if rhs_val is not None and lhs_val is not None:
+                    if (lhs_val == 0) != (rhs_val == 0) or abs(lhs_val - rhs_val) > tol_frac:
+                        return _bad_num(f"Mathematically false relational claim in response: '{ln}'")
 
     # Reject conflicting standalone bare numbers in preceding lines (e.g., "6\n5")
     if len(lines) > 1:
         for prior_ln in lines[:-1]:
-            if re.fullmatch(r"[-+]?\d+(?:,\d{3})*(?:\.\d+)?\.?", prior_ln):
-                pval = float(prior_ln.rstrip(".").replace(",", ""))
-                if abs(pval - ref_val) > tol:
+            if re.fullmatch(r"[-+]?\d+(?:,\d{3})*(?:\.\d+)?(?:[eE][+-]?\d+)?\.?", prior_ln):
+                pval = _parse_eval_exact_fraction(prior_ln)
+                if pval is not None and pval != ref_frac and abs(pval - ref_frac) > tol_frac:
                     return _bad_num(f"Conflicting candidate numerical value '{prior_ln}' across lines")
 
-    # Reject unsolicited units or '%' (both spaced "5 kg" and attached "5kg") when not requested
+    # Reject unsolicited units or '%' (both spaced "5 kg" and attached "5kg"), allowing `1e-10` scientific notation
     spec_unit = item.verification_spec.get("unit")
     prompt_low = (item.prompt or "").lower()
     allows_unit = bool(spec_unit) or bool(re.search(r"%|percent|\b(?:kg|meters?|dollars?|hours?|apples?)\b", prompt_low))
@@ -342,23 +446,46 @@ def _evaluate_numeric(item: BenchmarkItem, response_text: str) -> EvaluationResu
     conclusion = last_line.split("=")[-1] if "=" in last_line else last_line
     conclusion_clean = _BOXED_RE.sub(r"\1", _PREFIX_RE.sub("", conclusion)).strip()
     if not allows_unit:
-        if re.search(r"\d\s*%", conclusion_clean):
+        concl_unit_scan = re.sub(r"([-+]?\d+(?:,\d{3})*(?:\.\d+)?)[eE][+-]?\d+", r"\1", conclusion_clean)
+        if re.search(r"\d\s*%", concl_unit_scan):
             return _bad_num("Unsolicited '%' unit attached to dimensionless numeric answer")
-        if re.search(r"(?<![eE])[-+]?\d+(?:,\d{3})*(?:\.\d+)?\s*[a-zA-Z]{1,24}\b", conclusion_clean):
+        if re.search(r"[-+]?\d+(?:,\d{3})*(?:\.\d+)?\s*[a-zA-Z]{1,24}\b", concl_unit_scan):
             return _bad_num("Unsolicited unit/word attached to dimensionless numeric answer")
 
-    concl_nums: list[float] = []
-    for tok in re.findall(r"[-+]?\d+(?:,\d{3})*(?:\.\d+)?", conclusion):
-        val = float(tok.replace(",", ""))
-        if not any(abs(val - prev) <= tol for prev in concl_nums):
-            concl_nums.append(val)
+    concl_nums: list[Fraction] = []
+    for tok in re.findall(r"[-+]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:[eE][+-]?\d+)?|[-+]?\d+\s*/\s*[-+]?\d+", conclusion_clean):
+        fval = _parse_eval_exact_fraction(tok)
+        if fval is not None and not any(
+            (fval == prev) or (has_explicit_tol and tol_frac > 0 and (fval == 0) == (prev == 0) and abs(fval - prev) <= tol_frac)
+            for prev in concl_nums
+        ):
+            concl_nums.append(fval)
     if len(concl_nums) > 1:
-        return _bad_num(f"Ambiguous or conflicting candidate values in numeric answer: {concl_nums}")
+        return _bad_num(f"Ambiguous or conflicting candidate values in numeric answer: {[str(c) for c in concl_nums]}")
 
-    pred_val = _extract_numeric_value(raw_resp)
-    if pred_val is None:
+    # Prefer exact conclusion token over approximate float
+    pred_frac: Optional[Fraction] = None
+    if len(concl_nums) == 1:
+        pred_frac = concl_nums[0]
+    else:
+        raw_flt = _extract_numeric_value(raw_resp)
+        if raw_flt is not None:
+            pred_frac = _parse_eval_exact_fraction(str(raw_flt))
+    if pred_frac is None:
         return _bad_num("Could not extract a numeric value from response")
-    passed = abs(pred_val - ref_val) <= tol
+
+    # Strict zero-nonzero distinction + exact vs explicit tolerance grading
+    if (pred_frac == 0) != (ref_frac == 0):
+        passed = False
+    elif pred_frac == ref_frac:
+        passed = True
+    elif has_explicit_tol and tol_frac > 0:
+        eff_lim = min(tol_frac, abs(ref_frac) / 2) if ref_frac != 0 else Fraction(0, 1)
+        passed = abs(pred_frac - ref_frac) <= eff_lim
+    else:
+        passed = False
+
+    extracted_out: Any = int(pred_frac.numerator) if pred_frac.denominator == 1 else str(pred_frac if pred_frac.denominator != 1 else int(pred_frac.numerator))
     return EvaluationResult(
         item_id=item.id,
         category=item.category,
@@ -366,10 +493,10 @@ def _evaluate_numeric(item: BenchmarkItem, response_text: str) -> EvaluationResu
         status="correct" if passed else "incorrect",
         passed=passed,
         score=1.0 if passed else 0.0,
-        extracted_answer=pred_val,
-        reference_answer=ref_val,
-        reason=None if passed else f"Numeric mismatch: extracted {pred_val}, expected {ref_val}",
-        details={"tolerance": tol, "evaluator_version": EVALUATOR_VERSION},
+        extracted_answer=extracted_out,
+        reference_answer=ref_disp,
+        reason=None if passed else f"Numeric mismatch: extracted {pred_frac}, expected {ref_frac}",
+        details={"tolerance": float(tol_frac), "evaluator_version": EVALUATOR_VERSION},
     )
 
 

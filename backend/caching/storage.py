@@ -11,7 +11,7 @@ from contextlib import closing
 from pathlib import Path
 from typing import Any, Optional
 
-CACHE_SCHEMA_VERSION = "routemind_resp_cache_v4"
+CACHE_SCHEMA_VERSION = "routemind_resp_cache_v5"
 
 
 class SQLiteCacheStore:

@@ -596,6 +596,12 @@ export function PlaygroundPage({
               {result ? result.text || "(empty output)" : streamTokens || "Waiting for model tokens..."}
             </pre>
 
+            {result && (result.dropped_intermediate_events ?? 0) > 0 && (
+              <div className="mt-2 rounded border border-amber-500/40 bg-amber-950/30 px-3 py-1.5 text-xs text-amber-200">
+                SSE intermediate-event buffer overflowed ({result.dropped_intermediate_events} intermediate event(s) dropped); final completed response above is authoritative.
+              </div>
+            )}
+
             {result && (
               <>
                 <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">

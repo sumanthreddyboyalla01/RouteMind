@@ -1,0 +1,100 @@
+{
+  "source_dir": "docs\\audit_v101\\post_audit_eval_v2",
+  "regraded_with_evaluator_version": "eval_v5",
+  "total_records": 72,
+  "changed_grade_count": 6,
+  "grade_diffs": [
+    {
+      "item_id": "pa_json_00",
+      "policy_name": "always_0.5b",
+      "old_initial_eval": "correct",
+      "new_initial_eval": "incorrect",
+      "old_final_eval": "correct",
+      "new_final_eval": "incorrect"
+    },
+    {
+      "item_id": "pa_json_00",
+      "policy_name": "always_1.5b",
+      "old_initial_eval": "correct",
+      "new_initial_eval": "incorrect",
+      "old_final_eval": "correct",
+      "new_final_eval": "incorrect"
+    },
+    {
+      "item_id": "pa_json_00",
+      "policy_name": "query_length_heuristic",
+      "old_initial_eval": "correct",
+      "new_initial_eval": "incorrect",
+      "old_final_eval": "correct",
+      "new_final_eval": "incorrect"
+    },
+    {
+      "item_id": "pa_json_00",
+      "policy_name": "small_first_same_retry",
+      "old_initial_eval": "correct",
+      "new_initial_eval": "incorrect",
+      "old_final_eval": "correct",
+      "new_final_eval": "incorrect"
+    },
+    {
+      "item_id": "pa_json_00",
+      "policy_name": "switching_aware_v2",
+      "old_initial_eval": "correct",
+      "new_initial_eval": "incorrect",
+      "old_final_eval": "correct",
+      "new_final_eval": "incorrect"
+    },
+    {
+      "item_id": "pa_json_00",
+      "policy_name": "neural_residency_fallback",
+      "old_initial_eval": "correct",
+      "new_initial_eval": "incorrect",
+      "old_final_eval": "correct",
+      "new_final_eval": "incorrect"
+    }
+  ],
+  "policy_summaries": [
+    {
+      "policy": "always_0.5b",
+      "n": 12,
+      "initial_correct": 5,
+      "final_correct": 5,
+      "final_accuracy": 0.4167
+    },
+    {
+      "policy": "always_1.5b",
+      "n": 12,
+      "initial_correct": 8,
+      "final_correct": 8,
+      "final_accuracy": 0.6667
+    },
+    {
+      "policy": "neural_residency_fallback",
+      "n": 12,
+      "initial_correct": 5,
+      "final_correct": 6,
+      "final_accuracy": 0.5
+    },
+    {
+      "policy": "query_length_heuristic",
+      "n": 12,
+      "initial_correct": 6,
+      "final_correct": 6,
+      "final_accuracy": 0.5
+    },
+    {
+      "policy": "small_first_same_retry",
+      "n": 12,
+      "initial_correct": 5,
+      "final_correct": 5,
+      "final_accuracy": 0.4167
+    },
+    {
+      "policy": "switching_aware_v2",
+      "n": 12,
+      "initial_correct": 5,
+      "final_correct": 6,
+      "final_accuracy": 0.5
+    }
+  ]
+}

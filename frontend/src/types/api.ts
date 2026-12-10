@@ -163,6 +163,7 @@ export interface OrchestrationResponse {
   total_model_switches: number;
   total_generated_tokens_all_attempts: number;
   budget_exhaustion_reason: string | null;
+  dropped_intermediate_events?: number;
   timing: {
     feature_extraction_ms: number | null;
     embedding_lookup_ms: number | null;

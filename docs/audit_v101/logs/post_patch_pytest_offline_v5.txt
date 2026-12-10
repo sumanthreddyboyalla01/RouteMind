@@ -1,0 +1,32 @@
+============================= test session starts =============================
+platform win32 -- Python 3.14.4, pytest-9.2.0, pluggy-1.7.0
+rootdir: D:\Project2
+configfile: pyproject.toml
+plugins: anyio-4.16.0
+collected 225 items
+
+tests\unit\test_benchmark_reporting.py ..                                [  0%]
+tests\unit\test_dataset_validation.py ...                                [  2%]
+tests\unit\test_evaluators.py .....                                      [  4%]
+tests\unit\test_hardware_profiler.py ...                                 [  5%]
+tests\unit\test_inference_parsing.py ...                                 [  7%]
+tests\unit\test_labels_and_analytics.py ...                              [  8%]
+tests\unit\test_ollama_client.py ......                                  [ 11%]
+tests\unit\test_phase2_dataset.py ....                                   [ 12%]
+tests\unit\test_phase3_routing.py .........                              [ 16%]
+tests\unit\test_phase4_orchestration.py ..........                       [ 21%]
+tests\unit\test_phase5_adaptive.py ......                                [ 24%]
+tests\unit\test_phase6_api.py ...                                        [ 25%]
+tests\unit\test_phase7_security_and_routing.py ....                      [ 27%]
+tests\unit\test_resource_guard_and_profiler.py .....                     [ 29%]
+tests\unit\test_resumable_runner.py ....                                 [ 31%]
+tests\security\test_audit_probes.py .................................... [ 47%]
+...............................                                          [ 60%]
+tests\security\test_fifth_audit_v5_01.py ....                            [ 62%]
+tests\security\test_fourth_audit_probes.py .........................     [ 73%]
+tests\security\test_step1_integrity.py ....                              [ 75%]
+tests\security\test_step2_to_6_regressions.py ........                   [ 79%]
+tests\security\test_third_audit_probes.py .............................. [ 92%]
+.................                                                        [100%]
+
+============================ 225 passed in 11.39s =============================

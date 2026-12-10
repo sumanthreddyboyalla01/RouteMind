@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections import Counter
 import ast
+import math
 import re
 import time
 from typing import Any, Optional
@@ -21,7 +22,16 @@ _OPEN_FACTUAL_PROMPT_RE = re.compile(
     re.I,
 )
 _SUPPORTED_CONSTRAINT_KEYS = frozenset(
-    {"min_words", "max_words", "must_include", "must_exclude", "expected_values", "exact_count", "sort_order"}
+    {
+        "min_words",
+        "max_words",
+        "must_include",
+        "must_exclude",
+        "expected_values",
+        "exact_count",
+        "sort_order",
+        "approximate_tolerance",
+    }
 )
 
 
@@ -50,6 +60,9 @@ def validate_constraints_dict(constraints: Any) -> dict[str, Any]:
         elif k == "sort_order":
             if not isinstance(v, str) or v.lower() not in ("asc", "ascending", "desc", "descending"):
                 raise ValueError("Constraint 'sort_order' must be ascending or descending.")
+        elif k == "approximate_tolerance":
+            if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(float(v)) or not (0.0 <= float(v) <= 0.5):
+                raise ValueError("Constraint 'approximate_tolerance' must be a finite number in [0.0, 0.5].")
     if "min_words" in constraints and "max_words" in constraints:
         if int(constraints["min_words"]) > int(constraints["max_words"]):
             raise ValueError("Constraint 'min_words' cannot exceed 'max_words'.")

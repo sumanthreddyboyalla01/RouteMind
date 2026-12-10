@@ -16,7 +16,7 @@ from backend.caching.storage import CACHE_SCHEMA_VERSION, SQLiteCacheStore
 from backend.verification.base import VerificationResult
 
 EXACT_TEMPLATE_VERSION = "routemind_prompt_tpl_v3"
-VERIFICATION_VERSION = "routemind_verif_v4"
+VERIFICATION_VERSION = "routemind_verif_v5"
 
 
 class ExactCacheLookupResult(BaseModel):

@@ -1,11 +1,12 @@
 {
   "version": "1.0.1",
-  "audit_round": "fourth_audit_rm01_to_rm57",
-  "baseline_audited_commit": "523e52412b3a6f36da360c69d71aa9809f0476c8",
+  "audit_round": "fifth_audit_v5_01_rm01_to_rm57",
+  "baseline_audited_commit": "6a7a45aa68c6e2aa61fb3c3d689efe84683ea8c0",
+  "fourth_audit_commit": "523e52412b3a6f36da360c69d71aa9809f0476c8",
   "third_audit_commit": "5237f7117dfa1ae97473287792e605896cbada02",
   "initial_v100_commit": "04c72e698af9ede1c03f604bafaec84689372716",
   "remediation_branch": "remediate/v1.0.1",
-  "generated_at_utc": "2026-12-10T18:05:00Z",
+  "generated_at_utc": "2026-12-10T18:33:00Z",
   "threat_model": {
     "trusted_principal": "Single local workstation user (127.0.0.1 loopback, workers=1)",
     "public_multi_tenant_live_supported": false,
@@ -24,9 +25,10 @@
     "post_audit_benchmark_v2_regrade": "docs/audit_v101/post_audit_eval_v2/regraded_eval_v4_summary.json",
     "post_audit_benchmark_v3_interleaved": "docs/audit_v101/post_audit_eval_v3",
     "post_audit_benchmark_v3_warm_blocked": "docs/audit_v101/post_audit_eval_v3_warm_blocked",
+    "post_audit_benchmark_v3_regrade_v5": "docs/audit_v101/post_audit_eval_v3/regraded_eval_v5_summary.json",
     "fourth_audit_pre_patch_log": "docs/audit_v101/logs/pre_patch_fourth_audit_probes.json",
     "fourth_audit_post_patch_log": "docs/audit_v101/logs/post_patch_fourth_audit_probes.json",
-    "offline_pytest_log": "docs/audit_v101/logs/post_patch_pytest_offline.txt"
+    "offline_pytest_log": "docs/audit_v101/logs/post_patch_pytest_offline_v5.txt"
   },
   "findings": [
     {"id": "RM-01", "severity": "High", "status": "FIXED", "tests": ["test_a01_strict_must_not_reuse_unverified_cache", "test_a02_constraint_change_invalidates_exact_hit", "test_rm51_rm36_strict_api_and_cache_reject_multiline_false_eq_and_allow_valid"]},
@@ -73,7 +75,7 @@
     {"id": "RM-42", "severity": "Medium privacy", "status": "FIXED", "tests": ["test_rm57_typed_telemetry_drops_free_text_canaries_and_requires_source_opt_in"]},
     {"id": "RM-43", "severity": "High research", "status": "FIXED", "tests": ["test_rm55_evaluator_rejects_f27_to_f33_and_keeps_controls"]},
     {"id": "RM-44", "severity": "Low-medium", "status": "FIXED", "tests": ["test_rm44_rm48_malformed_token_no_500_and_sanitized_422_and_missing_host"]},
-    {"id": "RM-45", "severity": "Medium/High availability", "status": "PARTIALLY FIXED", "note": "Terminal event delivered out-of-band on queue overflow and exact dropped_intermediate_events count included in terminal payload.", "tests": ["test_rm45_sse_reports_overflow_count_on_saturation"]},
+    {"id": "RM-45", "severity": "Medium/High availability", "status": "PARTIALLY FIXED", "note": "Terminal event delivered out-of-band on queue overflow with exact dropped_intermediate_events count; PlaygroundPage displays amber overflow notice when intermediate deltas are dropped and verified/buffered mode stays recommended.", "tests": ["test_rm45_sse_reports_overflow_count_on_saturation"]},
     {"id": "RM-46", "severity": "High research reproducibility", "status": "FIXED", "tests": ["test_rm56_manifest_recomputes_payload_and_refuses_tampering_or_unknown_digests", "docs/audit_v101/post_audit_eval_v3/manifest.json"]},
     {"id": "RM-47", "severity": "Medium", "status": "FIXED", "tests": ["docs/audit_v101/", "docs/audit_v101/logs/post_patch_pytest_offline.txt"]},
     {"id": "RM-48", "severity": "Low-medium", "status": "FIXED", "tests": ["test_rm44_rm48_malformed_token_no_500_and_sanitized_422_and_missing_host"]},
@@ -82,9 +84,10 @@
     {"id": "RM-51", "severity": "High correctness", "status": "FIXED", "tests": ["test_rm51_rm36_strict_api_and_cache_reject_multiline_false_eq_and_allow_valid"], "note": "Bumped schema/prompt/verification versions (v4/v3/v4) and fixed end-to-end strict verification & exact cache admission/reverification."},
     {"id": "RM-52", "severity": "High correctness", "status": "FIXED", "tests": ["test_rm52_extraction_requires_explicit_field_association_and_narrow_wrapper"], "note": "Requires explicit field-role match and canonical/narrow wrapper grammar; rejects ungrounded F11 and extra false prose F12."},
     {"id": "RM-53", "severity": "High correctness", "status": "FIXED", "tests": ["test_rm53_schema_budget_exhaustion_fails_closed_without_inversion"], "note": "Introduced _SchemaValidationInconclusive propagated unconditionally across not/if/then/else/contains/anyOf/oneOf/$ref; sets status=ERROR, format_valid=None."},
-    {"id": "RM-54", "severity": "Availability design gate", "status": "ACCEPTED RISK", "note": "Restricted pattern support to simple bounded regex grammar (<=96 chars, <=2 sequential quantifiers, no nested quantifiers) returning ERROR/UNSUPPORTED for complex patterns like F24-F26.", "tests": ["test_rm54_regex_support_bounded_grammar_and_rejects_complex_patterns"]},
+    {"id": "RM-54", "severity": "Availability design gate", "status": "ACCEPTED RISK", "note": "Restricted pattern support to simple syntactic regex subset (<=96 chars, <=2 quantifiers, no nested/quantified groups) using Python stdlib re; explicitly documented as NOT a formally guaranteed interruptible regex execution sandbox.", "tests": ["test_rm54_regex_support_bounded_grammar_and_rejects_complex_patterns"]},
     {"id": "RM-55", "severity": "High research correctness", "status": "FIXED", "tests": ["test_rm55_evaluator_rejects_f27_to_f33_and_keeps_controls", "docs/audit_v101/post_audit_eval_v2/regraded_eval_v4_summary.json"], "note": "Upgraded evaluator to eval_v4 enforcing relational assertions, counterfactuals, tight units, uncertainty/negation in labels, strict JSON schema + forbidden markdown fences; regraded 72 archived v2 records cleanly (6 pa_json_00 grades flipped)."},
     {"id": "RM-56", "severity": "High reproducibility", "status": "FIXED", "tests": ["test_rm56_manifest_recomputes_payload_and_refuses_tampering_or_unknown_digests", "docs/audit_v101/post_audit_eval_v2/ERRATUM_F42.md", "docs/audit_v101/post_audit_eval_v3/summary.json"], "note": "Immutable v2 preserved with ERRATUM_F42.md; added -text in .gitattributes; enforced live registry refresh, non-unknown digests, canonical manifest recomputation, and separated interleaved v3 vs warm blocked baseline runs."},
-    {"id": "RM-57", "severity": "Medium local privacy", "status": "FIXED", "tests": ["test_rm57_typed_telemetry_drops_free_text_canaries_and_requires_source_opt_in"], "note": "Replaced free-text telemetry fields with closed enum/code sanitizers; restricted default exact cache to stateless verified scopes requiring explicit allow_source_cache for source/system/conversation context."}
+    {"id": "RM-57", "severity": "Medium local privacy", "status": "FIXED", "tests": ["test_rm57_typed_telemetry_drops_free_text_canaries_and_requires_source_opt_in"], "note": "Replaced free-text telemetry fields with closed enum/code sanitizers; restricted default exact cache to stateless verified scopes requiring explicit allow_source_cache for source/system/conversation context."},
+    {"id": "V5-01", "severity": "High release blocker", "status": "FIXED", "tests": ["test_v5_01_zero_vs_small_nonzero_and_solver_precision", "test_v5_01_exact_large_integers_terminating_decimals_and_nonterminating_rationals", "test_v5_01_evaluator_consistency_for_small_nonzero_and_large_int", "test_v5_01_strict_api_and_cache_reject_zero_and_cache_valid_decimal"], "note": "Replaced rounded float comparison and 1e-9 absolute floor with bounded exact Fraction/Decimal AST evaluation, lossless solver formatting ('0.0000000001'), strict zero-vs-nonzero exclusion, UNCERTAIN on unannotated non-terminating decimal approximations, eval_v5, and bumped cache/verif versions (v5)."}
   ]
 }

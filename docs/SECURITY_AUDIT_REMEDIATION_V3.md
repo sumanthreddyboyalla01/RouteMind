@@ -70,3 +70,17 @@ Executed **prior** to any code edits on branch `remediate/v1.0.1`:
 
 - **Scope Supported**: Single-user loopback (`127.0.0.1`, `workers=1`) local inference research & portfolio workbench, plus standalone read-only `frontend/dist-demo/` portfolio site.
 - **Not Claimed**: Public/multi-tenant authentication or DoS hardening, general open-ended LLM factual verification, full JSON Schema Draft 2020-12 or arbitrary PCRE support, general PII recognition via regexes alone, or general semantic cache paraphrase equivalence (`semantic_cache_enabled=False` by default).
+
+---
+
+## 6. Fifth Audit Final Release Correction (`V5-01`, `RM-54`, `RM-45`)
+
+**Audited Archive Commit**: `6a7a45aa68c6e2aa61fb3c3d689efe84683ea8c0`
+
+1. **`V5-01` Numerical Precision, Evaluator & Strict Cache (`FIXED`)**:
+   - **Pre-patch defect**: `ArithmeticVerifier` rounded `deterministic_answer` to 6 decimal places (`0.0` for `1/10000000000`) and applied a `1e-9` absolute tolerance floor in both [arithmetic.py](file:///d:/Project2/backend/verification/arithmetic.py) and [evaluator.py](file:///d:/Project2/backend/evaluation/evaluator.py), verifying/grading/caching `"0"` for `"What is 1/10000000000?"` (`4/4` failures in pre-patch [test_fifth_audit_v5_01.py](file:///d:/Project2/tests/security/test_fifth_audit_v5_01.py)).
+   - **Fix**: Replaced float-rounded comparison with bounded exact `fractions.Fraction`/`decimal.Decimal` AST evaluation (`safe_eval_arithmetic_expr_exact`, `_MAX_ABS_RESULT=10**18`), lossless solver serialization (`"0.0000000001"` for terminating decimals, `"1/3"` for rationals), unconditional rejection of zero vs nonzero (`(pred == 0) != (expected == 0)`), `UNCERTAIN` verdict on unannotated non-terminating decimal approximations (`"0.3333"` for `"1/3"` without `constraints["approximate_tolerance"]`), valid scientific notation support (`"1e-10"`), upgraded `EVALUATOR_VERSION="eval_v5"`, and bumped `VERIFICATION_VERSION="routemind_verif_v5"` & `CACHE_SCHEMA_VERSION="routemind_resp_cache_v5"`.
+   - **Read-only Archive Regrade (`eval_v5`)**: Regrading all 72 `post_audit_eval_v3` and 18 `post_audit_eval_v3_warm_blocked` records under `eval_v5` produced **`0` grade changes** ([regraded_eval_v5_summary.json](file:///d:/Project2/docs/audit_v101/post_audit_eval_v3/regraded_eval_v5_summary.json)); `v2` retains historical files unchanged with `regraded_eval_v5_summary.json` showing the same 6 `pa_json_00` flips.
+   - **Post-patch suite**: `tests/unit tests/security` -> **`225 passed in 11.39s`**, `0` failures ([post_patch_pytest_offline_v5.txt](file:///d:/Project2/docs/audit_v101/logs/post_patch_pytest_offline_v5.txt)).
+2. **`RM-54` Bounded Regex Disclosure (`ACCEPTED RISK`)**: Explicitly documented in [structured_json.py](file:///d:/Project2/backend/verification/structured_json.py) that `_validate_safe_regex` restricts syntax using Python stdlib `re` rather than a non-backtracking DFA engine and is NOT a formally guaranteed interruptible execution sandbox.
+3. **`RM-45` Streaming Overflow Notice (`PARTIALLY FIXED`)**: Added explicit amber overflow notice in [PlaygroundPage.tsx](file:///d:/Project2/frontend/src/pages/PlaygroundPage.tsx) (`dropped_intermediate_events`) while retaining out-of-band terminal SSE completion and verified/buffered default recommendations.

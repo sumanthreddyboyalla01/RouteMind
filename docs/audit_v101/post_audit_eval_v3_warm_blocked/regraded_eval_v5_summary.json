@@ -1,0 +1,30 @@
+{
+  "source_dir": "docs\\audit_v101\\post_audit_eval_v3_warm_blocked",
+  "regraded_with_evaluator_version": "eval_v5",
+  "total_records": 18,
+  "changed_grade_count": 0,
+  "grade_diffs": [],
+  "policy_summaries": [
+    {
+      "policy": "always_0.5b",
+      "n": 6,
+      "initial_correct": 3,
+      "final_correct": 3,
+      "final_accuracy": 0.5
+    },
+    {
+      "policy": "always_1.5b",
+      "n": 6,
+      "initial_correct": 4,
+      "final_correct": 4,
+      "final_accuracy": 0.6667
+    },
+    {
+      "policy": "neural_residency_fallback",
+      "n": 6,
+      "initial_correct": 4,
+      "final_correct": 4,
+      "final_accuracy": 0.6667
+    }
+  ]
+}

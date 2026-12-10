@@ -217,10 +217,12 @@ def _check_json_type(value: Any, expected: str) -> bool:
 
 
 def _validate_safe_regex(pat: Any) -> None:
-    """Restrict schema patterns to a narrowly supported linear-bounded regex grammar (RM-54).
+    """Restrict schema patterns to a narrowly supported syntactic regex subset (RM-54).
 
     Supported subset: anchors (^/$), literals, character classes ([a-z]), flat literal alternations
-    without inner quantifiers, NO quantified/nested groups, and at most 2 bounded quantifiers (*, +, ?, {m,n}).
+    without inner quantifiers, NO quantified/nested groups, and at most 2 quantifiers (*, +, ?, {m,n}).
+    Explicit limitation: uses Python stdlib `re` rather than a non-backtracking DFA engine and is NOT
+    a formally guaranteed interruptible regex execution sandbox.
     """
     if not isinstance(pat, str) or len(pat) > _MAX_PATTERN_LEN:
         raise InvalidJsonSchemaError(f"Schema 'pattern' must be a string <= {_MAX_PATTERN_LEN} chars.")

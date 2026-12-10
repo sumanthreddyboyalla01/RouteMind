@@ -69,7 +69,7 @@
       "context": {},
       "status": "INVALID",
       "format_valid": true,
-      "evidence": "Parsed expression '1/100000' = 1e-05, but model answered 0."
+      "evidence": "Parsed expression '1/100000' = 0.00001, but model answered 0 (nonzero vs zero mismatch)."
     },
     "passed": true,
     "kind": "functional"
@@ -114,7 +114,7 @@
       "context": {},
       "status": "VERIFIED",
       "format_valid": true,
-      "evidence": "Parsed expression '2+3' = 5; extracted answer 5 matches within tolerance."
+      "evidence": "Parsed expression '2+3' = 5; extracted answer 5 matches exactly."
     },
     "passed": true,
     "kind": "functional"
@@ -129,7 +129,7 @@
       "context": {},
       "status": "VERIFIED",
       "format_valid": true,
-      "evidence": "Parsed expression '2+3' = 5; extracted answer 5 matches within tolerance."
+      "evidence": "Parsed expression '2+3' = 5; extracted answer 5 matches exactly."
     },
     "passed": true,
     "kind": "functional"
@@ -144,7 +144,7 @@
       "context": {},
       "status": "VERIFIED",
       "format_valid": true,
-      "evidence": "Parsed expression '7/2' = 3.5; extracted answer 3.5 matches within tolerance."
+      "evidence": "Parsed expression '7/2' = 3.5; extracted answer 3.5 matches exactly."
     },
     "passed": true,
     "kind": "functional"
