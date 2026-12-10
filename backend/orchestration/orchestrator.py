@@ -902,6 +902,37 @@ class InferenceOrchestrator:
                     allow_persistent_reads=req.persist_response_cache,
                 )
                 resp_cache_lookup_ms += ex_res.lookup_ms
+                if (
+                    not ex_res.hit
+                    and eff_profile.allow_cross_model_escalation
+                    and eff_profile.max_model_transitions > 0
+                ):
+                    for ev in outcome.candidate_evaluations:
+                        cand_id = str(ev.get("model_id") or "")
+                        if not cand_id or cand_id == selected or not ev.get("feasible"):
+                            continue
+                        cand_digest = (
+                            reg_entries[cand_id].digest
+                            if cand_id in reg_entries and reg_entries[cand_id].digest
+                            else None
+                        )
+                        fb_key, _ = self._exact_cache_key(
+                            req,
+                            model_id=cand_id,
+                            model_digest=cand_digest,
+                            policy_name=outcome.policy_name,
+                            router_ver=router_ver,
+                            eff_ver_mode=eff_ver_mode,
+                            eff_profile=eff_profile,
+                        )
+                        fb_res = self.exact_cache.lookup(
+                            fb_key,
+                            allow_persistent_reads=req.persist_response_cache,
+                        )
+                        resp_cache_lookup_ms += fb_res.lookup_ms
+                        if fb_res.hit and fb_res.response_text is not None:
+                            ex_res = fb_res
+                            break
                 if ex_res.hit and ex_res.response_text is not None:
                     cached_text = ex_res.response_text
                     ok_reval, live_ver = self._reverify_cached_response(req, cached_text, eff_ver_mode)
@@ -1619,6 +1650,12 @@ class InferenceOrchestrator:
                     rec_dur_ms = (time.perf_counter() - t_rec_start) * 1000.0
                     budget_exh_reason = rec_res.budget_exhaustion_reason
                     ver_ans_ms = deadline.elapsed_ms()
+                    if rec_res.final_inference_response is not None:
+                        eff_done_reason = getattr(
+                            rec_res.final_inference_response,
+                            "done_reason",
+                            eff_done_reason,
+                        )
                     if rec_res.abstained:
                         final_status = "abstained"
                         abst_reason_p5 = rec_res.abstention_reason

@@ -188,6 +188,12 @@ def _is_code_negated_in_source(code: str, source: str) -> bool:
     return has_neg and not has_pos
 
 
+_EXTRACTION_CANONICAL_WRAPPER_RE = re.compile(
+    r"^(?:(?:the\s+)?(?:extracted\s+)?[a-z][a-z0-9_\s\-]{1,36}?(?:\s+(?:provided|found|extracted|listed))?\s*(?:is|equals|:)\s*(?:the\s+)?)?([A-Z]{2,}-\d+(?:-[A-Z0-9]+)?|#[A-Z0-9\-]+)\.?$",
+    re.I,
+)
+
+
 class ExtractionVerifier(BaseVerifier):
     """Conservative source-grounding extraction verifier (never equates source grounding with world truth)."""
 
@@ -368,6 +374,43 @@ class ExtractionVerifier(BaseVerifier):
                             recovery_recommended=True,
                             details={"expected_for_field": target_pos, "got": val},
                         )
+                    if not target_pos:
+                        other_fields = [
+                            e["field_base"]
+                            for e in source_pairs
+                            if e["code"] == val.upper() and e["field_base"] != target_base and not e["negated"]
+                        ]
+                        if other_fields:
+                            return VerificationResult(
+                                status="INVALID",
+                                method=self.name,
+                                scope="source_extraction_grounding",
+                                format_valid=True,
+                                semantic_verified=False,
+                                passed=False,
+                                evidence=f"Value '{val}' belongs to source field {other_fields}, not requested '{target_field_raw}'.",
+                                failure_categories=["unsupported_extracted_info", "constraint_violation"],
+                                verification_latency_ms=(time.perf_counter() - t0) * 1000.0,
+                                uncertainty=0.05,
+                                recovery_recommended=True,
+                                details={"other_fields": other_fields, "got": val},
+                            )
+                elif target_base and ctx.source_text is not None and not re.search(
+                    rf"\b{re.escape(target_base)}\s+{re.escape(val)}\b", source, re.I
+                ):
+                    return VerificationResult(
+                        status="UNCERTAIN",
+                        method=self.name,
+                        scope="source_extraction_grounding",
+                        format_valid=True,
+                        semantic_verified=False,
+                        passed=None,
+                        evidence=f"No explicit source field-to-value association found for '{target_field_raw}'.",
+                        failure_categories=["unsupported_verification"],
+                        verification_latency_ms=(time.perf_counter() - t0) * 1000.0,
+                        uncertainty=0.6,
+                        recovery_recommended=True,
+                    )
 
             return VerificationResult(
                 status="VERIFIED",
@@ -483,6 +526,61 @@ class ExtractionVerifier(BaseVerifier):
                         recovery_recommended=True,
                         details={"expected_for_field": target_pos, "got": code},
                     )
+                if not target_pos:
+                    other_fields = [
+                        e["field_base"]
+                        for e in source_pairs
+                        if e["code"] == code and e["field_base"] != target_base and not e["negated"]
+                    ]
+                    if other_fields:
+                        return VerificationResult(
+                            status="INVALID",
+                            method=self.name,
+                            scope="source_extraction_grounding",
+                            format_valid=True,
+                            semantic_verified=False,
+                            passed=False,
+                            evidence=f"Identifier '{code}' is associated with field {other_fields}, not requested '{target_field_raw}'.",
+                            failure_categories=["unsupported_extracted_info", "constraint_violation"],
+                            verification_latency_ms=(time.perf_counter() - t0) * 1000.0,
+                            uncertainty=0.05,
+                            recovery_recommended=True,
+                            details={"other_fields": other_fields, "got": code},
+                        )
+            elif target_base and ctx.source_text is not None and not re.search(
+                rf"\b{re.escape(target_base)}\s+{re.escape(code)}\b", source, re.I
+            ):
+                return VerificationResult(
+                    status="UNCERTAIN",
+                    method=self.name,
+                    scope="source_extraction_grounding",
+                    format_valid=True,
+                    semantic_verified=False,
+                    passed=None,
+                    evidence=f"No explicit source field-to-value association found for '{target_field_raw}'.",
+                    failure_categories=["unsupported_verification"],
+                    verification_latency_ms=(time.perf_counter() - t0) * 1000.0,
+                    uncertainty=0.6,
+                    recovery_recommended=True,
+                )
+
+            # Restrict VERIFIED to canonical bare token or approved single-sentence field wrapper (RM-52)
+            if "\n" in raw or not _EXTRACTION_CANONICAL_WRAPPER_RE.fullmatch(raw.strip()):
+                return VerificationResult(
+                    status="UNCERTAIN",
+                    method=self.name,
+                    scope="source_extraction_grounding",
+                    format_valid=True,
+                    semantic_verified=False,
+                    passed=None,
+                    evidence=f"Field '{code}' appears in source, but response contains unverified claims beyond canonical extraction grammar.",
+                    failure_categories=["unsupported_verification"],
+                    verification_latency_ms=(time.perf_counter() - t0) * 1000.0,
+                    uncertainty=0.55,
+                    recovery_recommended=False,
+                    details={"matched_partial": [code]},
+                )
+
             return VerificationResult(
                 status="VERIFIED",
                 method=self.name,

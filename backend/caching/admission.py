@@ -9,7 +9,14 @@ from pydantic import BaseModel
 
 from backend.verification.base import VerificationResult
 
-CACHE_POLICY_VERSION = "admission_v3"
+CACHE_POLICY_VERSION = "admission_v4"
+
+# Secondary defense-in-depth patterns ONLY (never relied upon as a complete PII/PHI detector).
+# Primary privacy protection enforces explicit caller opt-in (`allow_source_cache=True`) before any
+# source_text/system_prompt/conversation_context or non-stateless response is cached.
+_STATELESS_CACHE_SCOPES = frozenset(
+    {"arithmetic", "arithmetic_exact", "structured_json_schema", "source_extraction_grounding"}
+)
 
 _SENSITIVE_PATTERNS = re.compile(
     r"(?:\b(?:password|passwd|secret|api[_\s]?key|bearer|ssn|social\s+security|credit\s+card|private\s+key|"
@@ -48,10 +55,12 @@ class CacheAdmissionPolicy:
         persist_response_content: bool = False,
         semantic_cache_enabled: bool = False,
         allow_unverified_exact_cache: bool = False,
+        allow_source_cache: bool = False,
     ) -> None:
         self.persist_response_content = bool(persist_response_content)
         self.semantic_cache_enabled = bool(semantic_cache_enabled)
         self.allow_unverified_exact_cache = bool(allow_unverified_exact_cache)
+        self.allow_source_cache = bool(allow_source_cache)
 
     def evaluate(
         self,
@@ -66,6 +75,7 @@ class CacheAdmissionPolicy:
         source_text: Optional[str] = None,
         conversation_context: Optional[str] = None,
         semantic_enabled_override: Optional[bool] = None,
+        source_cache_opt_in_override: Optional[bool] = None,
     ) -> AdmissionDecision:
         if not allow_cache_flag:
             return AdmissionDecision(
@@ -140,6 +150,27 @@ class CacheAdmissionPolicy:
                 admit_exact_persistent=False,
                 admit_semantic=False,
                 reason="exact_cache_requires_verified_response",
+            )
+
+        # Primary privacy guard: require explicit source_cache_opt_in before caching any context-bearing
+        # or non-stateless response (defense-in-depth PII regexes above cannot catch all entity/PHI forms).
+        has_context = bool(
+            (source_text or "").strip()
+            or (system_prompt or "").strip()
+            or (conversation_context or "").strip()
+        )
+        stateless_scope = verification is not None and verification.scope in _STATELESS_CACHE_SCOPES
+        source_opt_in = (
+            self.allow_source_cache
+            if source_cache_opt_in_override is None
+            else bool(source_cache_opt_in_override)
+        )
+        if (has_context or not stateless_scope) and not source_opt_in:
+            return AdmissionDecision(
+                admit_exact_memory=False,
+                admit_exact_persistent=False,
+                admit_semantic=False,
+                reason="source_or_stateful_context_requires_explicit_cache_opt_in",
             )
 
         sem_enabled = (

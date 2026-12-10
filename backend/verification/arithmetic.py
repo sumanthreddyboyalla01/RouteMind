@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from decimal import Decimal, InvalidOperation
+from fractions import Fraction
 import ast
 import json
 import math
@@ -139,7 +141,7 @@ _COMPOUND_QUESTION_RE = re.compile(
 
 
 _OUTPUT_DIRECTIVE_SUFFIX_RE = re.compile(
-    r"(?:[.?!]\s*(?:return|output|answer|give|respond|provide)\s+(?:with\s+)?(?:only|just|strictly|a\s+single|the\s+(?:final\s+)?(?:number|integer|result|answer))\b[^.?!]*[.!]?\s*)$",
+    r"(?:[.?!]\s*(?:please\s+)?(?:return|output|answer|give|respond|provide)\s+(?:with\s+)?(?:only|just|strictly)\s+(?:the\s+)?(?:final\s+)?(?:number|integer|numeric(?:\s+answer)?|result|answer)\s*[.!]?\s*)$",
     re.I,
 )
 
@@ -148,15 +150,9 @@ def _normalize_word_math_clause(query: str) -> Optional[str]:
     """Normalize bounded arithmetic word operators across the entire core clause."""
     cleaned = query.strip().replace("×", "*").replace("÷", "/").replace("−", "-")
     cleaned = _OUTPUT_DIRECTIVE_SUFFIX_RE.sub("", cleaned).strip()
-    # Strip single leading question verb and trailing answer-only / punctuation suffixes
+    # Strip single leading question verb and trailing equal/punctuation ONLY cleanly
     cleaned = re.sub(
         r"^(?:what\s+is|what['’]s|calculate|compute|evaluate|find|solve|what\s+does)\s+",
-        "",
-        cleaned,
-        flags=re.I,
-    )
-    cleaned = re.sub(
-        r"(?:\.\s*(?:return|output|answer|give|respond|provide)\b[^.?!]*)$",
         "",
         cleaned,
         flags=re.I,
@@ -272,117 +268,146 @@ def _parse_arith_segment(seg: str) -> Optional[float]:
         return None
 
 
+def _strict_no_dup_pairs(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    for k, v in pairs:
+        if k in out:
+            raise ValueError(f"Duplicate JSON key '{k}' is invalid.")
+        out[k] = v
+    return out
+
+
+def _reject_non_finite_json(val: str) -> Any:
+    raise ValueError(f"Non-finite JSON constant '{val}'.")
+
+
+def _extract_unit_tokens_from_query(query: str) -> set[str]:
+    """Extract only explicit physical/currency units explicitly requested in query (never '%' alone)."""
+    units: set[str] = set()
+    q_low = (query or "").lower()
+    if "%" in q_low or re.search(r"\bpercent(?:age)?\b", q_low):
+        # '%' in `10% of 50` does NOT authorize kilograms; only '%' when phrasing asks 'as a percentage' / 'in percent'
+        if re.search(r"\b(?:as\s+a\s+percent(?:age)?|in\s+percent(?:age)?|in\s+%)\b", q_low):
+            units.add("%")
+            units.add("percent")
+    for m in re.finditer(
+        r"\b(?:in|as)\s+(kilograms?|grams?|kg|g|mg|pounds?|lbs?|ounces?|oz|meters?|metres?|km|cm|mm|miles?|feet|foot|ft|inches?|liters?|litres?|gallons?|hours?|hrs?|minutes?|mins?|seconds?|secs?|dollars?|euros?|celsius|fahrenheit)\b",
+        q_low,
+    ):
+        units.add(m.group(1).lower())
+    return units
+
+
 def _extract_canonical_arithmetic_answer(
     raw_resp: str, expected_val: float, tol: float, query: str
 ) -> tuple[Optional[float], Optional[str], list[str]]:
-    """Enforce strict full-response canonical grammar instead of permissive last-number scraping.
+    """Strict complete-response canonical contract for arithmetic verification (RM-50).
 
-    Returns (extracted_float, failure_reason, failure_categories).
+    Accepts ONLY:
+      - Bare finite scalar number (or \\boxed{number})
+      - Single valid balanced arithmetic equation (e.g. `2+3=5`, all '=' sides equal expected_val)
+      - Single explicit canonical answer sentence (`Answer: 5`, `The answer is 5.`)
+      - Strict single-key duplicate-free JSON scalar (`{"answer": 5}`)
+    Rejects multi-line contradictions/distractors, false intermediate steps, arbitrary unrelated prose,
+    counterfactual modals, hedging, and unsolicited units.
     """
     text = (raw_resp or "").strip()
     if not text:
         return None, "Empty response.", ["invalid_numerical_answer"]
 
-    # Strip optional code fence cleanly if single block
+    # Strip single surrounding code fence cleanly if exact block
     if text.startswith("```"):
         lines_f = text.splitlines()
         if len(lines_f) >= 2 and lines_f[-1].strip() == "```":
             text = "\n".join(lines_f[1:-1]).strip()
 
-    # Support explicit single-scalar JSON answer object {"answer": N} / {"result": N}
+    # Strict duplicate-free JSON scalar support {"answer": N} / {"result": N} / {"value": N}
     if text.startswith("{") and text.endswith("}"):
         try:
-            obj = json.loads(text)
-            if isinstance(obj, dict):
-                vals = [obj[k] for k in ("answer", "result", "value") if k in obj]
-                if len(obj) == 1 and len(vals) == 1:
-                    v = vals[0]
-                    if not isinstance(v, bool) and isinstance(v, (int, float)) and math.isfinite(float(v)):
-                        return float(v), None, []
-        except Exception:
-            pass
+            obj = json.loads(
+                text,
+                object_pairs_hook=_strict_no_dup_pairs,
+                parse_constant=_reject_non_finite_json,
+            )
+            if isinstance(obj, dict) and len(obj) == 1:
+                for k in ("answer", "result", "value"):
+                    if k in obj:
+                        v = obj[k]
+                        if not isinstance(v, bool) and isinstance(v, (int, float)) and math.isfinite(float(v)):
+                            return float(v), None, []
+            return None, "JSON response did not contain a valid single scalar answer key.", ["invalid_numerical_answer", "formatting_violation"]
+        except ValueError as exc:
+            return None, f"Response JSON is malformed or has duplicate/non-finite keys: {exc}", ["invalid_json", "invalid_numerical_answer"]
 
     if _DISJUNCTION_RE.search(text):
         return None, "Response contains hedging, uncertainty, or conflicting disjunctions.", ["invalid_numerical_answer", "constraint_violation"]
 
-    query_has_unit = bool(
-        re.search(r"%", query)
-        or re.search(r"\b(?:percent|in\s+(?:kg|kilograms?|grams?|meters?|metres?|km|miles?|dollars?|euros?|hours?|minutes?|seconds?))\b", query, re.I)
-    )
+    if re.search(r"\b(?:should|would|could|might|may)\s+(?:have\s+been|be)\b|\bused\s+to\s+be\b", text, re.I):
+        return None, "Response uses counterfactual or uncertain modal phrasing instead of asserting the answer.", ["invalid_numerical_answer", "constraint_violation"]
 
     lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
-    if not lines:
-        return None, "Empty response.", ["invalid_numerical_answer"]
+    # Reject arbitrary multi-line prose, distractors, or false intermediate lines ("6\n2+3=5", "Step 1: ...\n5", "The capital...\n5")
+    if len(lines) != 1:
+        return (
+            None,
+            "Arithmetic verifier strict contract requires a single unambiguous answer/equation line without extraneous lines or unverified prose.",
+            ["invalid_numerical_answer", "formatting_violation"],
+        )
 
-    # Validate EVERY equation line (`=`) across all lines: LHS must equal RHS and match expected answer on final step
-    for idx, ln in enumerate(lines):
-        # Strip explicit leading step/answer prefixes ONLY cleanly
-        body = re.sub(r"^(?:step\s*\d+|(?:the\s+)?(?:final\s+)?answer(?:\s+is)?|(?:the\s+)?result(?:\s+is)?)\s*[:\-]\s*", "", ln, flags=re.I).strip()
-        if "=" in body:
-            segs = [s.strip() for s in body.split("=")]
-            if len(segs) < 2 or any(not s for s in segs):
-                return None, f"Malformed equation in line: '{ln}'.", ["invalid_numerical_answer", "semantic_inconsistency"]
-            vals = [_parse_arith_segment(s) for s in segs]
-            if any(v is None for v in vals):
-                return None, f"Equation contains unparseable or non-numerical term in line: '{ln}'.", ["invalid_numerical_answer", "semantic_inconsistency"]
-            base_v = vals[0]
-            assert base_v is not None
-            if any(abs(v - base_v) > tol for v in vals[1:] if v is not None):
-                return None, f"Equation '{ln}' is mathematically false ({vals}).", ["invalid_numerical_answer", "semantic_inconsistency"]
-            if idx == len(lines) - 1:
-                return float(vals[-1]), None, []  # type: ignore[arg-type]
+    line = lines[0]
+    allowed_units = _extract_unit_tokens_from_query(query)
 
-    # When multiple lines exist without an explicit step derivation, reject conflicting standalone lines (e.g., "6\n5")
-    if len(lines) > 1:
-        for prior_ln in lines[:-1]:
-            if re.fullmatch(r"[-+]?\d+(?:,\d{3})*(?:\.\d+)?\.?", prior_ln):
-                val_p = float(prior_ln.rstrip(".").replace(",", ""))
-                if abs(val_p - expected_val) > tol:
-                    return None, f"Conflicting standalone numerical candidate '{prior_ln}' in multi-line response.", ["invalid_numerical_answer", "constraint_violation"]
-            elif "=" not in prior_ln and not re.match(r"^step\s*\d+\s*:", prior_ln, re.I):
-                nums_p = re.findall(r"[-+]?\d+(?:,\d{3})*(?:\.\d+)?", prior_ln)
-                for np_tok in nums_p:
-                    val_p = float(np_tok.replace(",", ""))
-                    if abs(val_p - expected_val) > tol:
-                        return None, f"Conflicting numerical value '{np_tok}' in prior text.", ["invalid_numerical_answer", "constraint_violation"]
+    # Validate single equation line (`lhs = rhs`, all segments must evaluate equal within tol AND match expected)
+    if "=" in line:
+        if ":" in line:
+            return None, "Equation lines with prefixes/annotations are outside strict canonical grammar.", ["invalid_numerical_answer", "formatting_violation"]
+        segs = [s.strip() for s in line.split("=")]
+        if len(segs) < 2 or any(not s for s in segs):
+            return None, f"Malformed equation '{line}'.", ["invalid_numerical_answer", "semantic_inconsistency"]
+        vals = [_parse_arith_segment(s) for s in segs]
+        if any(v is None for v in vals):
+            return None, f"Equation '{line}' contains non-arithmetic or unparseable segments.", ["invalid_numerical_answer", "semantic_inconsistency"]
+        base_v = vals[0]
+        assert base_v is not None
+        if any(abs(v - base_v) > tol for v in vals[1:] if v is not None):
+            return None, f"Equation '{line}' is mathematically false ({vals}).", ["invalid_numerical_answer", "semantic_inconsistency"]
+        return float(vals[-1]), None, []  # type: ignore[arg-type]
 
-    final_ln = lines[-1]
-    if not query_has_unit:
-        # Reject trailing %, or trailing alphabetic unit immediately after number (e.g. "5%", "5 apples", "5 kg")
-        if re.search(r"\d\s*%", final_ln):
-            return None, "Response attaches unsolicited '%' percentage unit to dimensionless arithmetic query.", ["invalid_numerical_answer", "formatting_violation"]
-        um = re.search(r"[-+]?\d+(?:,\d{3})*(?:\.\d+)?\s+([a-zA-Z]{1,24})\b", final_ln)
-        if um:
-            return None, f"Response attaches unsolicited unit/word ('{um.group(1)}') to dimensionless arithmetic query.", ["invalid_numerical_answer", "formatting_violation"]
+    # Check unsolicited '%' or word unit on numeric answer (catching both "5kg" and "5 kilograms")
+    if re.search(r"\d\s*%", line) and "%" not in allowed_units:
+        return None, "Response attaches unsolicited '%' percentage unit to arithmetic query.", ["invalid_numerical_answer", "formatting_violation"]
+    um = re.search(r"[-+]?\d+(?:,\d{3})*(?:\.\d+)?\s*([a-zA-Z]{1,24})\b", line)
+    if um:
+        unit_tok = um.group(1).lower()
+        if unit_tok not in allowed_units:
+            return None, f"Response attaches unsolicited unit ('{um.group(1)}') not requested by query.", ["invalid_numerical_answer", "formatting_violation"]
 
-    # Explicit valid full-line conclusion patterns (never scrape sub-matches from arbitrary prose)
-    m_bare = re.fullmatch(r"([-+]?\d+(?:,\d{3})*(?:\.\d+)?)\.?", final_ln)
+    m_bare = re.fullmatch(r"([-+]?\d+(?:,\d{3})*(?:\.\d+)?)\.?", line)
     if m_bare:
         val = float(m_bare.group(1).replace(",", ""))
         return (val, None, []) if math.isfinite(val) else (None, "Non-finite value.", ["invalid_numerical_answer"])
 
-    m_box = re.fullmatch(r"\\boxed\{\s*([-+]?\d+(?:,\d{3})*(?:\.\d+)?)\s*\}\.?", final_ln)
+    m_box = re.fullmatch(r"\\boxed\{\s*([-+]?\d+(?:,\d{3})*(?:\.\d+)?)\s*\}\.?", line)
     if m_box:
         val = float(m_box.group(1).replace(",", ""))
         return (val, None, []) if math.isfinite(val) else (None, "Non-finite value.", ["invalid_numerical_answer"])
 
     m_prose = re.fullmatch(
-        r"(?:(?:the\s+)?(?:final\s+)?answer\s+is|(?:the\s+)?result\s+is|(?:final\s+)?answer|result|equals)\s*[:\s]\s*([-+]?\d+(?:,\d{3})*(?:\.\d+)?)\.?",
-        final_ln,
+        r"(?:(?:the\s+)?(?:final\s+)?answer\s+is|(?:the\s+)?result\s+is|(?:final\s+)?answer|result)\s*[:\s]\s*([-+]?\d+(?:,\d{3})*(?:\.\d+)?)\.?",
+        line,
         flags=re.I,
     )
     if m_prose:
         val = float(m_prose.group(1).replace(",", ""))
         return (val, None, []) if math.isfinite(val) else (None, "Non-finite value.", ["invalid_numerical_answer"])
 
-    # Dimensionless check passed only if query explicitly had unit and line ends cleanly with `<num> <unit>`
-    if query_has_unit:
-        m_u = re.fullmatch(r"(?:answer\s*[:\s]\s*)?([-+]?\d+(?:,\d{3})*(?:\.\d+)?)\s*(?:%|percent|[a-zA-Z]{1,24})\.?", final_ln, flags=re.I)
-        if m_u:
+    if allowed_units:
+        m_u = re.fullmatch(r"(?:answer\s*[:\s]\s*)?([-+]?\d+(?:,\d{3})*(?:\.\d+)?)\s*(%|percent|[a-zA-Z]{1,24})\.?", line, flags=re.I)
+        if m_u and m_u.group(2).lower() in allowed_units:
             val = float(m_u.group(1).replace(",", ""))
             return (val, None, []) if math.isfinite(val) else (None, "Non-finite value.", ["invalid_numerical_answer"])
 
-    return None, "Response does not follow an unambiguous canonical arithmetic answer format.", ["invalid_numerical_answer", "formatting_violation"]
+    return None, "Response does not match strict single-line canonical arithmetic contract.", ["invalid_numerical_answer", "formatting_violation"]
 
 
 class ArithmeticVerifier(BaseVerifier):
@@ -437,8 +462,9 @@ class ArithmeticVerifier(BaseVerifier):
                 details={"expression": expr_str, "expected": clean_expected, "negated": True},
             )
 
+        eff_tol = min(self.tolerance, max(1e-9, abs(expected_val) * 1e-4))
         pred_val, err_msg, err_cats = _extract_canonical_arithmetic_answer(
-            raw_resp, expected_val, self.tolerance, ctx.query
+            raw_resp, expected_val, eff_tol, ctx.query
         )
         if pred_val is None:
             return VerificationResult(
@@ -458,7 +484,7 @@ class ArithmeticVerifier(BaseVerifier):
                 details={"expression": expr_str, "expected": clean_expected, "extracted": None},
             )
 
-        ok = abs(pred_val - expected_val) <= self.tolerance
+        ok = abs(pred_val - expected_val) <= eff_tol
         if ok:
             return VerificationResult(
                 status="VERIFIED",

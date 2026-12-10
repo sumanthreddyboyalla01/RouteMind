@@ -11,5 +11,6 @@ datasets/benchmarks/recorded_experiments/** -text
 datasets/processed/*.jsonl -text
 datasets/processed/*.json -text
 datasets/processed/*.md -text
+docs/audit_v101/post_audit_eval_*/** -text
 *.png -text
 *.svg -text

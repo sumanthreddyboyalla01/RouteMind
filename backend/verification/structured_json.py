@@ -61,23 +61,40 @@ _SUPPORTED_SCHEMA_KEYWORDS = frozenset(
 )
 _MAX_SCHEMA_DEPTH = 16
 _MAX_SCHEMA_NODES = 256
-_MAX_PATTERN_LEN = 160
+_MAX_PATTERN_LEN = 96
 _MAX_SCHEMA_VALIDATION_OPS = 4096
+_MAX_SCHEMA_VALIDATION_SECONDS = 1.0
 
 
 class InvalidJsonSchemaError(ValueError):
-    """Raised when caller-supplied expected_json_schema is malformed or uses forbidden features."""
+    """Raised when caller-supplied expected_json_schema is malformed or uses forbidden/unsupported features."""
+
+
+class _SchemaValidationInconclusive(Exception):
+    """Fatal budget/depth/time exhaustion signal; NEVER swallowed or inverted by combinators."""
 
 
 class _ValidationBudget:
-    """Mutable per-validation work budget to prevent exponential branching or O(N^2) loops."""
+    """Mutable per-validation work & deadline budget failing closed on exhaustion."""
 
-    def __init__(self, max_ops: int = _MAX_SCHEMA_VALIDATION_OPS) -> None:
+    def __init__(
+        self,
+        max_ops: int = _MAX_SCHEMA_VALIDATION_OPS,
+        max_seconds: float = _MAX_SCHEMA_VALIDATION_SECONDS,
+    ) -> None:
         self.remaining = int(max_ops)
+        self.deadline_mono = time.monotonic() + float(max_seconds)
 
-    def consume(self, cost: int = 1) -> bool:
+    def consume(self, cost: int = 1) -> None:
         self.remaining -= int(cost)
-        return self.remaining >= 0
+        if self.remaining < 0:
+            raise _SchemaValidationInconclusive(
+                f"exceeded JSON Schema validation computational budget ({_MAX_SCHEMA_VALIDATION_OPS} ops)."
+            )
+        if time.monotonic() > self.deadline_mono:
+            raise _SchemaValidationInconclusive(
+                f"exceeded JSON Schema validation wall deadline ({_MAX_SCHEMA_VALIDATION_SECONDS}s)."
+            )
 
 
 def _strict_pairs_hook(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -200,16 +217,20 @@ def _check_json_type(value: Any, expected: str) -> bool:
 
 
 def _validate_safe_regex(pat: Any) -> None:
-    """Validate regex pattern length, absence of ReDoS nested quantifiers/lookarounds/backrefs, and compile."""
+    """Restrict schema patterns to a narrowly supported linear-bounded regex grammar (RM-54).
+
+    Supported subset: anchors (^/$), literals, character classes ([a-z]), flat literal alternations
+    without inner quantifiers, NO quantified/nested groups, and at most 2 bounded quantifiers (*, +, ?, {m,n}).
+    """
     if not isinstance(pat, str) or len(pat) > _MAX_PATTERN_LEN:
         raise InvalidJsonSchemaError(f"Schema 'pattern' must be a string <= {_MAX_PATTERN_LEN} chars.")
     if re.search(r"\\(?:[1-9]|k<)|\(\?(?:=|!|<=|<!|P=)", pat):
         raise InvalidJsonSchemaError("Schema 'pattern' disallows lookarounds and backreferences.")
 
-    # Walk groups to detect nested variable quantifiers like (a+)+, (a*)*, (a|aa)+, (?:a+){2,}
-    group_stack: list[bool] = []
+    group_depth = 0
     alt_count = 0
     group_count = 0
+    quant_count = 0
     in_char_class = False
     i = 0
     n = len(pat)
@@ -229,50 +250,49 @@ def _validate_safe_regex(pat: Any) -> None:
             continue
         if ch == "(":
             group_count += 1
-            if group_count > 12:
-                raise InvalidJsonSchemaError("Schema 'pattern' exceeds maximum group count (12).")
-            group_stack.append(False)
+            group_depth += 1
+            if group_count > 4 or group_depth > 1:
+                raise InvalidJsonSchemaError(
+                    "Unsupported regex complexity: nested or excessive grouping is disabled in bounded pattern grammar."
+                )
             i += 1
             continue
         if ch == ")":
-            has_inner_quant = group_stack.pop() if group_stack else False
-            # Look ahead at immediate quantifier after ')'
-            j = i + 1
-            has_outer_quant = False
-            if j < n and pat[j] in ("+", "*", "?"):
-                has_outer_quant = True
-            elif j < n and pat[j] == "{":
-                m_q = re.match(r"\{(\d+)(?:,(\d*))?\}", pat[j:])
-                if m_q:
-                    lo = int(m_q.group(1))
-                    hi = m_q.group(2)
-                    if hi is not None and (hi == "" or int(hi) != lo or int(hi) > 1):
-                        has_outer_quant = True
-            if has_inner_quant and has_outer_quant:
+            if group_depth > 0:
+                group_depth -= 1
+            # Forbid ANY quantifier directly after a group (blocks (a?)+, (a+){10}, (a|aa)+, etc.)
+            if i + 1 < n and pat[i + 1] in ("+", "*", "?", "{"):
                 raise InvalidJsonSchemaError(
-                    "Unsafe regex pattern rejected: nested variable quantifier could cause catastrophic backtracking."
+                    "Unsupported regex pattern: quantified groups are rejected under provably bounded pattern grammar."
                 )
-            if group_stack and (has_inner_quant or has_outer_quant):
-                group_stack[-1] = True
             i += 1
             continue
         if ch == "|":
             alt_count += 1
-            if alt_count > 16:
-                raise InvalidJsonSchemaError("Schema 'pattern' exceeds maximum alternation count (16).")
-            # Alternation inside a quantified group is risky too
-            if group_stack:
-                group_stack[-1] = True
+            if alt_count > 8:
+                raise InvalidJsonSchemaError("Schema 'pattern' exceeds maximum alternation count (8).")
             i += 1
             continue
-        if ch in ("+", "*", "{"):
-            is_var_q = True
+        if ch in ("+", "*", "?", "{"):
+            # Inside any group, reject quantifiers altogether
+            if group_depth > 0:
+                raise InvalidJsonSchemaError(
+                    "Unsupported regex pattern: quantifiers inside groups are rejected under bounded grammar."
+                )
             if ch == "{":
                 m_q = re.match(r"\{(\d+)(?:,(\d*))?\}", pat[i:])
-                if not m_q:
-                    is_var_q = False
-            if is_var_q and group_stack:
-                group_stack[-1] = True
+                if m_q:
+                    lo = int(m_q.group(1))
+                    hi = m_q.group(2)
+                    if lo > 64 or (hi and int(hi) > 64):
+                        raise InvalidJsonSchemaError("Regex repetition bounds exceed safe limit (64).")
+                    quant_count += 1
+            else:
+                quant_count += 1
+            if quant_count > 2:
+                raise InvalidJsonSchemaError(
+                    "Unsupported regex pattern: exceeds maximum sequential quantifier limit (2)."
+                )
         i += 1
 
     try:
@@ -441,14 +461,11 @@ def _validate_against_schema(
 ) -> None:
     if budget is None:
         budget = _ValidationBudget()
-    if not budget.consume(1):
-        failures.append("constraint_violation")
-        issues.append(f"{path}: exceeded JSON Schema validation computational budget.")
-        return
+    budget.consume(1)
     if depth > _MAX_SCHEMA_DEPTH + 4:
-        failures.append("formatting_violation")
-        issues.append(f"{path}: exceeded schema validation recursion depth.")
-        return
+        raise _SchemaValidationInconclusive(
+            f"{path}: exceeded schema validation recursion depth ({_MAX_SCHEMA_DEPTH + 4})."
+        )
     if schema is True:
         return
     if schema is False:
@@ -554,10 +571,7 @@ def _validate_against_schema(
         if schema.get("uniqueItems") is True:
             seen_items: set[Any] = set()
             for elem in value:
-                if not budget.consume(1):
-                    failures.append("constraint_violation")
-                    issues.append(f"{path}: uniqueItems budget exceeded.")
-                    break
+                budget.consume(1)
                 ck = _canonical_unique_key(elem)
                 if ck in seen_items:
                     failures.append("constraint_violation")
@@ -710,6 +724,21 @@ def _validate_against_schema(
             issues.append(f"{path}: value matched forbidden 'not' schema.")
 
 
+def validate_value_against_json_schema(
+    value: Any,
+    schema: dict[str, Any],
+) -> tuple[list[str], Optional[str]]:
+    """Validate a parsed JSON payload against a local bounded JSON Schema."""
+    validate_json_schema_spec(schema)
+    failures: list[ResponseFailureCategory] = []
+    issues: list[str] = []
+    try:
+        _validate_against_schema(value, schema, schema, "$", failures, issues)
+    except _SchemaValidationInconclusive as exc:
+        return issues, str(exc)
+    return issues, None
+
+
 class StructuredJsonVerifier(BaseVerifier):
     """Separately validates RFC-8259 JSON syntax, recursive JSON Schema, required fields, and strict values."""
 
@@ -789,7 +818,12 @@ class StructuredJsonVerifier(BaseVerifier):
         if wrapped_prose:
             failures.append("formatting_violation")
             issues.append("JSON payload is surrounded by extraneous text.")
-        if used_fence and ("valid json only" in q_low or "no markdown" in q_low or "without markdown" in q_low):
+        if used_fence and (
+            "valid json only" in q_low
+            or "strict json only" in q_low
+            or "no markdown" in q_low
+            or "without markdown" in q_low
+        ):
             failures.append("formatting_violation")
             issues.append("Prompt disallowed markdown wrapping around JSON.")
 
@@ -808,14 +842,29 @@ class StructuredJsonVerifier(BaseVerifier):
                     issues.append(f"Missing required JSON fields: {missing}")
 
         if ctx.expected_json_schema is not None:
-            _validate_against_schema(
-                parsed,
-                ctx.expected_json_schema,
-                ctx.expected_json_schema,
-                "$",
-                failures,
-                issues,
-            )
+            try:
+                _validate_against_schema(
+                    parsed,
+                    ctx.expected_json_schema,
+                    ctx.expected_json_schema,
+                    "$",
+                    failures,
+                    issues,
+                )
+            except _SchemaValidationInconclusive as exc:
+                return VerificationResult(
+                    status="ERROR",
+                    method=self.name,
+                    scope="structured_json_schema",
+                    format_valid=None,
+                    semantic_verified=False,
+                    passed=None,
+                    evidence=f"Schema validation aborted (inconclusive / budget exhausted): {exc}",
+                    failure_categories=["constraint_violation"],
+                    verification_latency_ms=(time.perf_counter() - t0) * 1000.0,
+                    uncertainty=1.0,
+                    recovery_recommended=False,
+                )
 
         if ctx.constraints.get("expected_values"):
             if not isinstance(parsed, dict):

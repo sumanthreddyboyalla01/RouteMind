@@ -1,0 +1,25 @@
+{
+  "corpus_version": "routemind_post_audit_v3",
+  "corpus_sha256": "35275ebf585e042dd1a837221bc66385fc43aeeab6dea0d30905a64fff20183a",
+  "evaluator_version": "eval_v4",
+  "verification_version": "routemind_verif_v4",
+  "policies": [
+    "always_0.5b",
+    "always_1.5b",
+    "neural_residency_fallback",
+    "query_length_heuristic",
+    "small_first_same_retry",
+    "switching_aware_v2"
+  ],
+  "schedule_mode": "interleaved",
+  "total_items_target": 12,
+  "num_ctx": 1024,
+  "temperature": 0.0,
+  "per_request_timeout_s": 45.0,
+  "model_digests": {
+    "qwen2.5:0.5b": "a8b0c51577010a279d933d14c2a8ab4b268079d44c5c8830c0a93900f1827c67",
+    "qwen2.5:1.5b": "65ec06548149b04c096a120e4a6da9d4017ea809c91734ea5631e89f96ddc57b",
+    "qwen3.5:4b": "d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04"
+  },
+  "run_manifest_sha256": "7138f4b58211a801739a47450c53fc56abf8048c012d168d68e7d58593b0ead9"
+}

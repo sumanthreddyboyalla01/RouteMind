@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 
 from backend.evaluation.dataset import BenchmarkItem
 
-EVALUATOR_VERSION = "eval_v3"
+EVALUATOR_VERSION = "eval_v4"
 EvaluationStatus = Literal["correct", "incorrect", "unevaluated"]
 
 _PREFIX_RE = re.compile(
@@ -107,9 +107,14 @@ _EVAL_NEGATION_RE = re.compile(
     re.I,
 )
 _EVAL_DISJUNCTION_RE = re.compile(
-    r"\b(?:or|either|versus|vs\.?|maybe|perhaps|possibly|probably|likely|unsure|uncertain|not\s+sure|approx(?:imately)?|around|roughly|guess)\b|\bmight\s+be\b|\bcould\s+be\b",
+    r"\b(?:or|either|versus|vs\.?|maybe|perhaps|possibly|probably|likely|unsure|uncertain|not\s+sure|approx(?:imately)?|around|roughly|guess|indeterminate|inconclusive)\b|\bmight\s+be\b|\bcould\s+be\b",
     re.I,
 )
+_EVAL_COUNTERFACTUAL_RE = re.compile(
+    r"\b(?:should\s+have\s+been|would\s+have\s+been|could\s+have\s+been|ought\s+to\s+have\s+been|used\s+to\s+be|was\s+supposed\s+to\s+be|instead\s+of|rather\s+than)\b",
+    re.I,
+)
+_EVAL_IS_EQ_RE = re.compile(r"\s+(?:is|equals|equal\s+to)\s+", re.I)
 
 
 def _strict_eval_pairs_hook(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -265,8 +270,11 @@ def _evaluate_normalized_exact_match(
 
 
 def _evaluate_numeric(item: BenchmarkItem, response_text: str) -> EvaluationResult:
-    tol = float(item.verification_spec.get("tolerance", 1e-6))
     ref_val = float(item.reference_answer)
+    if "tolerance" in item.verification_spec:
+        tol = float(item.verification_spec["tolerance"])
+    else:
+        tol = min(1e-6, max(1e-9, abs(ref_val) * 1e-4))
     raw_resp = (response_text or "").strip()
 
     def _bad_num(reason_msg: str) -> EvaluationResult:
@@ -285,14 +293,14 @@ def _evaluate_numeric(item: BenchmarkItem, response_text: str) -> EvaluationResu
     if _EVAL_NEGATION_RE.search(raw_resp):
         return _bad_num("Response contains negation contradicting numeric result")
 
-    if _EVAL_DISJUNCTION_RE.search(raw_resp):
-        return _bad_num("Response contains hedging, disjunction, or ambiguous numerical alternatives")
+    if _EVAL_DISJUNCTION_RE.search(raw_resp) or _EVAL_COUNTERFACTUAL_RE.search(raw_resp):
+        return _bad_num("Response contains hedging, disjunction, counterfactual, or ambiguous numerical alternatives")
 
     lines = [ln.strip() for ln in raw_resp.splitlines() if ln.strip()]
     if not lines:
         return _bad_num("Empty numeric response")
 
-    # Validate any equation chain (`=`) across all lines; reject false equations (e.g. "9 = 5")
+    # Validate equations (`=` or relational `is`/`equals`) across all lines
     for ln in lines:
         body = re.sub(
             r"^(?:step\s*\d+|(?:the\s+)?(?:final\s+)?answer(?:\s+is)?|(?:the\s+)?result(?:\s+is)?)\s*[:\-]\s*",
@@ -309,6 +317,14 @@ def _evaluate_numeric(item: BenchmarkItem, response_text: str) -> EvaluationResu
             assert base_v is not None
             if any(abs(v - base_v) > tol for v in vals[1:] if v is not None):
                 return _bad_num(f"Mathematically false equation in response: '{ln}'")
+        elif _EVAL_IS_EQ_RE.search(body):
+            rel_parts = _EVAL_IS_EQ_RE.split(body, maxsplit=1)
+            if len(rel_parts) == 2:
+                lhs, rhs = rel_parts[0].strip(), rel_parts[1].strip()
+                rhs_val = _eval_simple_arith_segment(rhs)
+                lhs_val = _eval_simple_arith_segment(lhs)
+                if rhs_val is not None and lhs_val is not None and abs(lhs_val - rhs_val) > tol:
+                    return _bad_num(f"Mathematically false relational claim in response: '{ln}'")
 
     # Reject conflicting standalone bare numbers in preceding lines (e.g., "6\n5")
     if len(lines) > 1:
@@ -318,19 +334,19 @@ def _evaluate_numeric(item: BenchmarkItem, response_text: str) -> EvaluationResu
                 if abs(pval - ref_val) > tol:
                     return _bad_num(f"Conflicting candidate numerical value '{prior_ln}' across lines")
 
-    # Reject unsolicited units or '%' when not requested in spec/prompt
+    # Reject unsolicited units or '%' (both spaced "5 kg" and attached "5kg") when not requested
     spec_unit = item.verification_spec.get("unit")
     prompt_low = (item.prompt or "").lower()
     allows_unit = bool(spec_unit) or bool(re.search(r"%|percent|\b(?:kg|meters?|dollars?|hours?|apples?)\b", prompt_low))
-    if not allows_unit:
-        final_ln = lines[-1]
-        if re.search(r"\d\s*%", final_ln):
-            return _bad_num("Unsolicited '%' unit attached to dimensionless numeric answer")
-        if re.search(r"[-+]?\d+(?:,\d{3})*(?:\.\d+)?\s+[a-zA-Z]{1,24}\b", final_ln):
-            return _bad_num("Unsolicited unit/word attached to dimensionless numeric answer")
-
     last_line = lines[-1]
     conclusion = last_line.split("=")[-1] if "=" in last_line else last_line
+    conclusion_clean = _BOXED_RE.sub(r"\1", _PREFIX_RE.sub("", conclusion)).strip()
+    if not allows_unit:
+        if re.search(r"\d\s*%", conclusion_clean):
+            return _bad_num("Unsolicited '%' unit attached to dimensionless numeric answer")
+        if re.search(r"(?<![eE])[-+]?\d+(?:,\d{3})*(?:\.\d+)?\s*[a-zA-Z]{1,24}\b", conclusion_clean):
+            return _bad_num("Unsolicited unit/word attached to dimensionless numeric answer")
+
     concl_nums: list[float] = []
     for tok in re.findall(r"[-+]?\d+(?:,\d{3})*(?:\.\d+)?", conclusion):
         val = float(tok.replace(",", ""))
@@ -375,7 +391,12 @@ def _evaluate_classification(
         )
         for norm_lbl in norm_to_orig
     )
-    hedged_or_ambiguous = bool(_EVAL_DISJUNCTION_RE.search(raw_low))
+    hedged_or_ambiguous = (
+        bool(_EVAL_DISJUNCTION_RE.search(raw_low))
+        or bool(_EVAL_COUNTERFACTUAL_RE.search(raw_low))
+        or bool(_EVAL_NEGATION_RE.search(raw_low))
+        or bool(re.search(r"\b(?:cannot\s+determine|unable\s+to|do\s+not\s+(?:answer|say|output|classify))\b", raw_low))
+    )
     all_matched = [
         norm_lbl
         for norm_lbl in norm_to_orig
@@ -507,10 +528,46 @@ def _evaluate_structured_json_fields(
         )
 
     spec = item.verification_spec
+    prompt_low = (item.prompt or "").lower()
+    disallow_fence = (
+        bool(spec.get("disallow_markdown_fence", False))
+        or "strict json only" in prompt_low
+        or "valid json only" in prompt_low
+        or "no markdown" in prompt_low
+        or "without markdown" in prompt_low
+    )
+    if disallow_fence and used_fence:
+        return EvaluationResult(
+            item_id=item.id,
+            category=item.category,
+            evaluation_method=item.evaluation_method,
+            status="incorrect",
+            passed=False,
+            score=0.0,
+            extracted_answer=parsed,
+            reference_answer=item.reference_answer,
+            reason="Markdown code fence disallowed by strict JSON prompt/spec",
+            details={"used_markdown_fence": used_fence, "evaluator_version": EVALUATOR_VERSION},
+        )
+
     required_keys = list(spec.get("required_keys", []))
     expected_types: dict[str, str] = dict(spec.get("expected_types", {}))
     expected_values: dict[str, Any] = dict(spec.get("expected_values", {}))
     case_insensitive = bool(spec.get("case_insensitive_strings", True))
+    expected_json_schema = spec.get("expected_json_schema")
+
+    schema_issues: list[str] = []
+    if isinstance(expected_json_schema, dict):
+        from backend.verification.structured_json import (
+            InvalidJsonSchemaError,
+            validate_value_against_json_schema,
+        )
+        try:
+            schema_issues, schema_inconclusive = validate_value_against_json_schema(parsed, expected_json_schema)
+            if schema_inconclusive:
+                schema_issues.append(f"schema validation inconclusive: {schema_inconclusive}")
+        except InvalidJsonSchemaError as exc:
+            schema_issues.append(f"invalid expected_json_schema: {exc}")
 
     missing_keys = [k for k in required_keys if k not in parsed]
     type_mismatches: dict[str, str] = {}
@@ -526,7 +583,7 @@ def _evaluate_structured_json_fields(
         elif not _values_match(parsed[key], exp_val, case_insensitive):
             value_mismatches[key] = {"expected": exp_val, "actual": parsed[key]}
 
-    passed = not missing_keys and not type_mismatches and not value_mismatches
+    passed = not missing_keys and not type_mismatches and not value_mismatches and not schema_issues
     reasons: list[str] = []
     if missing_keys:
         reasons.append(f"missing keys: {missing_keys}")
@@ -534,6 +591,8 @@ def _evaluate_structured_json_fields(
         reasons.append(f"type mismatches: {type_mismatches}")
     if value_mismatches:
         reasons.append(f"value mismatches: {list(value_mismatches.keys())}")
+    if schema_issues:
+        reasons.extend(schema_issues)
 
     return EvaluationResult(
         item_id=item.id,
@@ -550,6 +609,8 @@ def _evaluate_structured_json_fields(
             "missing_keys": missing_keys,
             "type_mismatches": type_mismatches,
             "value_mismatches": value_mismatches,
+            "schema_issues": schema_issues,
+            "evaluator_version": EVALUATOR_VERSION,
         },
     )
 

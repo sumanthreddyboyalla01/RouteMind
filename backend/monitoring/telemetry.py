@@ -77,6 +77,96 @@ class LiveTelemetryRecord(BaseModel):
 
 
 _REDACTED_TEXT = "[REDACTED_DEFAULT_PRIVACY]"
+_CODE_TOKEN_RE = r"^[a-z][a-z0-9_]{1,48}$"
+_ALLOWED_DEGRADED_CODES = frozenset(
+    {
+        "embedding_or_router_error",
+        "router_artifact_unverified",
+        "model_metadata_unavailable",
+        "heuristic_fallback",
+        "degraded_runtime",
+    }
+)
+_ALLOWED_GUARD_EVENTS = frozenset(
+    {
+        "ram_ok",
+        "ram_warning",
+        "ram_pressure",
+        "ram_critical",
+        "ram_insufficient",
+        "pre_admission",
+        "post_inference",
+        "unload_triggered",
+        "guard_abort",
+        "guard_ok",
+    }
+)
+_ALLOWED_RECOVERY_CODES = frozenset(
+    {
+        "recovery_applied",
+        "recovery_triggered",
+        "same_model_retry",
+        "escalation_retry",
+        "verification_failed",
+        "arithmetic_mismatch",
+        "invalid_json",
+        "missing_required_fields",
+        "constraint_violation",
+        "source_grounding_mismatch",
+        "formatting_violation",
+        "empty_output",
+        "timeout",
+    }
+)
+_ALLOWED_EXCLUSION_CODES = frozenset(
+    {
+        "ram_insufficient",
+        "model_unavailable",
+        "deadline_exceeded",
+        "memory_limit",
+        "guard_blocked",
+        "not_installed",
+        "candidate_excluded",
+    }
+)
+_ALLOWED_CACHE_REJECTION_CODES = frozenset(
+    {
+        "caller_disabled_caching",
+        "truncated_generation",
+        "empty_response",
+        "sensitive_or_confidential_content",
+        "personalized_private_content",
+        "temporal_or_dynamic_query",
+        "exact_cache_requires_verified_response",
+        "source_or_stateful_context_requires_explicit_cache_opt_in",
+        "verification_failed",
+        "cache_rejected",
+    }
+)
+
+
+def _sanitize_enum_code(
+    value: Optional[str],
+    allowed: frozenset[str],
+    default: str,
+) -> Optional[str]:
+    if value is None:
+        return None
+    raw = str(value).strip()
+    if not raw:
+        return None
+    head = raw.split(":", 1)[0].split("(", 1)[0].strip().lower().replace(" ", "_")
+    return head if head in allowed else default
+
+
+def _sanitize_guard_event(evt: Any) -> str:
+    raw = str(evt or "").strip()
+    head = raw.split(":", 1)[0].split("(", 1)[0].strip().lower().replace(" ", "_")
+    return head if head in _ALLOWED_GUARD_EVENTS else "guard_event"
+
+
+def _sanitize_recovery_reason(reason: Optional[str]) -> Optional[str]:
+    return _sanitize_enum_code(reason, _ALLOWED_RECOVERY_CODES, "recovery_applied")
 _ALLOWED_VERIFICATION_KEYS = frozenset(
     {
         "status",
@@ -240,21 +330,28 @@ def sanitize_telemetry_structure(val: Any) -> Any:
                     if isinstance(s, dict)
                 ]
             elif k == "excluded_candidates" and isinstance(v, dict):
-                cleaned[k] = {str(ek): str(ev)[:64] for ek, ev in v.items()}
+                cleaned[k] = {
+                    str(ek)[:64]: (_sanitize_enum_code(str(ev), _ALLOWED_EXCLUSION_CODES, "candidate_excluded") or "candidate_excluded")
+                    for ek, ev in v.items()
+                }
+            elif k == "degraded_reason" and isinstance(v, str):
+                cleaned[k] = _sanitize_enum_code(v, _ALLOWED_DEGRADED_CODES, "degraded_runtime")
+            elif k == "resource_guard_events" and isinstance(v, list):
+                cleaned[k] = [_sanitize_guard_event(item) for item in v]
             elif k == "recovery_reason" and isinstance(v, str):
                 cleaned[k] = _sanitize_recovery_reason(v)
+            elif k == "cache_rejection_reasons" and isinstance(v, list):
+                cleaned[k] = [
+                    _sanitize_enum_code(str(item), _ALLOWED_CACHE_REJECTION_CODES, "cache_rejected") or "cache_rejected"
+                    for item in v
+                ]
+            elif k in ("abstention_reason", "budget_exhaustion_reason", "error_type") and isinstance(v, str):
+                import re
+                cleaned[k] = v if re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", v.strip()) else "unspecified"
             else:
                 cleaned[k] = v
         return cleaned
     return val
-
-
-def _sanitize_recovery_reason(reason: Optional[str]) -> Optional[str]:
-    if not reason:
-        return reason
-    # Strip parenthetical constraint/evidence details that might echo user text cleanly
-    head = reason.split("(", 1)[0].strip()
-    return head[:120] if head else "recovery_applied"
 
 
 class LiveTelemetryLogger:
@@ -304,9 +401,20 @@ class LiveTelemetryLogger:
             policy_name=response.policy_name,
             routing_backend=response.routing_backend,
             router_artifact_version=response.router_artifact_version,
-            degraded_reason=response.degraded_reason,
+            degraded_reason=(
+                response.degraded_reason
+                if self.log_content
+                else _sanitize_enum_code(response.degraded_reason, _ALLOWED_DEGRADED_CODES, "degraded_runtime")
+            ),
             selected_candidate=response.selected_model,
-            excluded_candidates=response.excluded_candidates,
+            excluded_candidates=(
+                response.excluded_candidates
+                if self.log_content
+                else {
+                    str(ek)[:64]: (_sanitize_enum_code(str(ev), _ALLOWED_EXCLUSION_CODES, "candidate_excluded") or "candidate_excluded")
+                    for ek, ev in (response.excluded_candidates or {}).items()
+                }
+            ),
             candidate_selection_scores=scores,
             feature_extraction_ms=response.timing.feature_extraction_ms,
             embedding_cache_status=response.embedding_cache_status,
@@ -326,7 +434,11 @@ class LiveTelemetryLogger:
             sampled_peak_system_ram_mb=response.actual_resources.sampled_peak_system_ram_mb,
             sampled_peak_process_tree_private_mb=response.actual_resources.sampled_peak_process_tree_private_mb,
             embedding_memory_delta_mb=response.actual_resources.embedding_memory_delta_mb,
-            resource_guard_events=response.actual_resources.resource_guard_events,
+            resource_guard_events=(
+                response.actual_resources.resource_guard_events
+                if self.log_content
+                else [_sanitize_guard_event(ev) for ev in (response.actual_resources.resource_guard_events or [])]
+            ),
             outcome_status=response.status,
             abstention_reason=response.abstention_reason,
             error_type=response.error_type,

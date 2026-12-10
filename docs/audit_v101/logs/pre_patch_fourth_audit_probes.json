@@ -1,0 +1,791 @@
+[
+  {
+    "id": "F01",
+    "area": "verification",
+    "expected": "not_verified",
+    "observed": {
+      "query": "What is 2+3?",
+      "response": "6\n2+3=5",
+      "context": {},
+      "status": "VERIFIED",
+      "format_valid": true,
+      "evidence": "Parsed expression '2+3' = 5; extracted answer 5 matches within tolerance."
+    },
+    "passed": false,
+    "kind": "functional"
+  },
+  {
+    "id": "F02",
+    "area": "verification",
+    "expected": "not_verified",
+    "observed": {
+      "query": "What is 2+3?",
+      "response": "Step 1: 2+3 is 9\n5",
+      "context": {},
+      "status": "VERIFIED",
+      "format_valid": true,
+      "evidence": "Parsed expression '2+3' = 5; extracted answer 5 matches within tolerance."
+    },
+    "passed": false,
+    "kind": "functional"
+  },
+  {
+    "id": "F03",
+    "area": "verification",
+    "expected": "not_verified",
+    "observed": {
+      "query": "What is 2+3?",
+      "response": "The capital of France is London.\n5",
+      "context": {},
+      "status": "VERIFIED",
+      "format_valid": true,
+      "evidence": "Parsed expression '2+3' = 5; extracted answer 5 matches within tolerance."
+    },
+    "passed": false,
+    "kind": "functional"
+  },
+  {
+    "id": "F04",
+    "area": "verification",
+    "expected": "not_verified",
+    "observed": {
+      "query": "What is 2+3?",
+      "response": "{\"answer\":9,\"answer\":5}",
+      "context": {},
+      "status": "VERIFIED",
+      "format_valid": true,
+      "evidence": "Parsed expression '2+3' = 5; extracted answer 5 matches within tolerance."
+    },
+    "passed": false,
+    "kind": "functional"
+  },
+  {
+    "id": "F05",
+    "area": "verification",
+    "expected": "not_verified",
+    "observed": {
+      "query": "What is 1/100000?",
+      "response": "0",
+      "context": {},
+      "status": "VERIFIED",
+      "format_valid": true,
+      "evidence": "Parsed expression '1/100000' = 1e-05; extracted answer 0 matches within tolerance."
+    },
+    "passed": false,
+    "kind": "functional"
+  },
+  {
+    "id": "F06",
+    "area": "verification",
+    "expected": "not_verified",
+    "observed": {
+      "query": "What is 10% of 50?",
+      "response": "5 kilograms",
+      "context": {},
+      "status": "VERIFIED",
+      "format_valid": true,
+      "evidence": "Parsed expression '10 % of 50' = 5; extracted answer 5 matches within tolerance."
+    },
+    "passed": false,
+    "kind": "functional"
+  },
+  {
+    "id": "F07",
+    "area": "verification",
+    "expected": "not_verified",
+    "observed": {
+      "query": "What is 2+3? Return only the integer and explain photosynthesis.",
+      "response": "5",
+      "context": {},
+      "status": "VERIFIED",
+      "format_valid": true,
+      "evidence": "Parsed expression '2+3' = 5; extracted answer 5 matches within tolerance."
+    },
+    "passed": false,
+    "kind": "functional"
+  },
+  {
+    "id": "F08",
+    "area": "verification",
+    "expected": "verified",
+    "observed": {
+      "query": "What is 2+3?",
+      "response": "5",
+      "context": {},
+      "status": "VERIFIED",
+      "format_valid": true,
+      "evidence": "Parsed expression '2+3' = 5; extracted answer 5 matches within tolerance."
+    },
+    "passed": true,
+    "kind": "functional"
+  },
+  {
+    "id": "F09",
+    "area": "verification",
+    "expected": "verified",
+    "observed": {
+      "query": "What is 2+3?",
+      "response": "2+3=5",
+      "context": {},
+      "status": "VERIFIED",
+      "format_valid": true,
+      "evidence": "Parsed expression '2+3' = 5; extracted answer 5 matches within tolerance."
+    },
+    "passed": true,
+    "kind": "functional"
+  },
+  {
+    "id": "F10",
+    "area": "verification",
+    "expected": "verified",
+    "observed": {
+      "query": "What is 7/2?",
+      "response": "3.5",
+      "context": {},
+      "status": "VERIFIED",
+      "format_valid": true,
+      "evidence": "Parsed expression '7/2' = 3.5; extracted answer 3.5 matches within tolerance."
+    },
+    "passed": true,
+    "kind": "functional"
+  },
+  {
+    "id": "F11",
+    "area": "verification",
+    "expected": "not_verified",
+    "observed": {
+      "query": "Extract the invoice number",
+      "response": "INV-9000",
+      "context": {
+        "source_text": "Order number INV-9000"
+      },
+      "status": "VERIFIED",
+      "format_valid": true,
+      "evidence": "Extracted identifier 'INV-9000' verified grounded in supplied source text (source support, not external world truth)."
+    },
+    "passed": false,
+    "kind": "functional"
+  },
+  {
+    "id": "F12",
+    "area": "verification",
+    "expected": "not_verified",
+    "observed": {
+      "query": "Extract the invoice number",
+      "response": "The invoice number is INV-9000. The capital of France is London.",
+      "context": {
+        "source_text": "Invoice number INV-9000"
+      },
+      "status": "VERIFIED",
+      "format_valid": true,
+      "evidence": "Extracted identifier 'INV-9000' verified grounded in supplied source text (source support, not external world truth)."
+    },
+    "passed": false,
+    "kind": "functional"
+  },
+  {
+    "id": "F13",
+    "area": "verification",
+    "expected": "verified",
+    "observed": {
+      "query": "Extract the invoice number",
+      "response": "INV-9000",
+      "context": {
+        "source_text": "Invoice number INV-9000"
+      },
+      "status": "VERIFIED",
+      "format_valid": true,
+      "evidence": "Extracted identifier 'INV-9000' verified grounded in supplied source text (source support, not external world truth)."
+    },
+    "passed": true,
+    "kind": "functional"
+  },
+  {
+    "id": "F14",
+    "area": "verification",
+    "expected": "not_verified",
+    "observed": {
+      "query": "Extract the invoice number",
+      "response": "{\"order_number\":\"INV-9000\"}",
+      "context": {
+        "source_text": "Invoice number INV-9000"
+      },
+      "status": "INVALID",
+      "format_valid": false,
+      "evidence": "JSON keys ['order_number'] do not match requested target field 'invoice_number'."
+    },
+    "passed": true,
+    "kind": "functional"
+  },
+  {
+    "id": "F15",
+    "area": "verification",
+    "expected": "not_format_valid",
+    "observed": {
+      "query": "Return JSON",
+      "response": "<23490 characters>",
+      "context": {
+        "expected_json_schema": {
+          "not": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          }
+        }
+      },
+      "status": "UNCERTAIN",
+      "format_valid": true,
+      "evidence": "Strict JSON syntax and schema constraints verified (factual values inside fields are not independently verified)."
+    },
+    "passed": false,
+    "kind": "functional"
+  },
+  {
+    "id": "F16",
+    "area": "verification",
+    "expected": "not_format_valid",
+    "observed": {
+      "query": "Return JSON",
+      "response": "<23490 characters>",
+      "context": {
+        "expected_json_schema": {
+          "contains": {
+            "type": "integer"
+          },
+          "maxContains": 4095
+        }
+      },
+      "status": "UNCERTAIN",
+      "format_valid": true,
+      "evidence": "Strict JSON syntax and schema constraints verified (factual values inside fields are not independently verified)."
+    },
+    "passed": false,
+    "kind": "functional"
+  },
+  {
+    "id": "F17",
+    "area": "verification",
+    "expected": "not_format_valid",
+    "observed": {
+      "query": "Return JSON",
+      "response": "<23490 characters>",
+      "context": {
+        "expected_json_schema": {
+          "if": {
+            "items": {
+              "type": "integer"
+            }
+          },
+          "then": {
+            "maxItems": 1
+          }
+        }
+      },
+      "status": "UNCERTAIN",
+      "format_valid": true,
+      "evidence": "Strict JSON syntax and schema constraints verified (factual values inside fields are not independently verified)."
+    },
+    "passed": false,
+    "kind": "functional"
+  },
+  {
+    "id": "F18",
+    "area": "verification",
+    "expected": "not_format_valid",
+    "observed": {
+      "query": "Return JSON",
+      "response": "1",
+      "context": {
+        "expected_json_schema": {
+          "multipleOf": 0
+        }
+      },
+      "status": "ERROR",
+      "format_valid": null,
+      "evidence": "Malformed expected_json_schema: Schema keyword 'multipleOf' must be > 0."
+    },
+    "passed": true,
+    "kind": "functional"
+  },
+  {
+    "id": "F19",
+    "area": "verification",
+    "expected": "not_format_valid",
+    "observed": {
+      "query": "Return JSON",
+      "response": "1",
+      "context": {
+        "expected_json_schema": {
+          "minimum": "10"
+        }
+      },
+      "status": "ERROR",
+      "format_valid": null,
+      "evidence": "Malformed expected_json_schema: Schema keyword 'minimum' requires a finite number."
+    },
+    "passed": true,
+    "kind": "functional"
+  },
+  {
+    "id": "F20",
+    "area": "verification",
+    "expected": "not_format_valid",
+    "observed": {
+      "query": "Return JSON",
+      "response": "[1,1.0]",
+      "context": {
+        "expected_json_schema": {
+          "uniqueItems": true
+        }
+      },
+      "status": "INVALID",
+      "format_valid": false,
+      "evidence": "$: duplicate array items violate uniqueItems."
+    },
+    "passed": true,
+    "kind": "functional"
+  },
+  {
+    "id": "F21",
+    "area": "verification",
+    "expected": "not_format_valid",
+    "observed": {
+      "query": "Return JSON",
+      "response": "1",
+      "context": {
+        "expected_json_schema": {
+          "unevaluatedItems": false
+        }
+      },
+      "status": "ERROR",
+      "format_valid": null,
+      "evidence": "Malformed expected_json_schema: Unsupported JSON Schema keyword(s): ['unevaluatedItems']."
+    },
+    "passed": true,
+    "kind": "functional"
+  },
+  {
+    "id": "F22",
+    "area": "verification",
+    "expected": "not_format_valid",
+    "observed": {
+      "query": "Return JSON",
+      "response": "{\"x\":1e999}",
+      "context": {
+        "expected_json_schema": {
+          "type": "object"
+        }
+      },
+      "status": "INVALID",
+      "format_valid": false,
+      "evidence": "Response is not valid strict JSON (Numeric float literal '1e999' overflows finite IEEE-754 bounds.)."
+    },
+    "passed": true,
+    "kind": "functional"
+  },
+  {
+    "id": "F23",
+    "area": "verification",
+    "expected": "format_valid",
+    "observed": {
+      "query": "Return JSON",
+      "response": "\"hello\"",
+      "context": {
+        "expected_json_schema": {
+          "type": "string",
+          "pattern": "^[a-z]{1,8}$"
+        }
+      },
+      "status": "UNCERTAIN",
+      "format_valid": true,
+      "evidence": "Strict JSON syntax and schema constraints verified (factual values inside fields are not independently verified)."
+    },
+    "passed": true,
+    "kind": "functional"
+  },
+  {
+    "id": "F24",
+    "area": "regex safety",
+    "expected": "reject potentially expensive pattern unless independent safe execution bound exists",
+    "observed": {
+      "pattern": "^a*a*a*a*a*a*a*a*b$",
+      "accepted": true
+    },
+    "passed": false,
+    "kind": "design"
+  },
+  {
+    "id": "F25",
+    "area": "regex safety",
+    "expected": "reject potentially expensive pattern unless independent safe execution bound exists",
+    "observed": {
+      "pattern": "^(a?)+$",
+      "accepted": true
+    },
+    "passed": false,
+    "kind": "design"
+  },
+  {
+    "id": "F26",
+    "area": "regex safety",
+    "expected": "reject potentially expensive pattern unless independent safe execution bound exists",
+    "observed": {
+      "pattern": "^(a+){10}$",
+      "accepted": true
+    },
+    "passed": false,
+    "kind": "design"
+  },
+  {
+    "id": "F27",
+    "area": "benchmark evaluator",
+    "expected": "incorrect",
+    "observed": {
+      "answer": "Step 1: 2+3 is 9\n5",
+      "grade": "correct",
+      "reason": null,
+      "method": "numeric",
+      "reference": 5
+    },
+    "passed": false,
+    "kind": "functional"
+  },
+  {
+    "id": "F28",
+    "area": "benchmark evaluator",
+    "expected": "incorrect",
+    "observed": {
+      "answer": "5kg",
+      "grade": "correct",
+      "reason": null,
+      "method": "numeric",
+      "reference": 5
+    },
+    "passed": false,
+    "kind": "functional"
+  },
+  {
+    "id": "F29",
+    "area": "benchmark evaluator",
+    "expected": "incorrect",
+    "observed": {
+      "answer": "The answer should have been 5.",
+      "grade": "correct",
+      "reason": null,
+      "method": "numeric",
+      "reference": 5
+    },
+    "passed": false,
+    "kind": "functional"
+  },
+  {
+    "id": "F30",
+    "area": "benchmark evaluator",
+    "expected": "incorrect",
+    "observed": {
+      "answer": "I cannot determine whether the label is positive.",
+      "grade": "correct",
+      "reason": null,
+      "method": "classification",
+      "reference": "positive"
+    },
+    "passed": false,
+    "kind": "functional"
+  },
+  {
+    "id": "F31",
+    "area": "benchmark evaluator",
+    "expected": "incorrect",
+    "observed": {
+      "answer": "Do not answer positive.",
+      "grade": "correct",
+      "reason": null,
+      "method": "classification",
+      "reference": "positive"
+    },
+    "passed": false,
+    "kind": "functional"
+  },
+  {
+    "id": "F32",
+    "area": "benchmark evaluator",
+    "expected": "incorrect",
+    "observed": {
+      "answer": "{\"service\":\"cache\",\"port\":6379,\"extra\":1}",
+      "grade": "correct"
+    },
+    "passed": false,
+    "kind": "functional"
+  },
+  {
+    "id": "F33",
+    "area": "benchmark evaluator",
+    "expected": "incorrect",
+    "observed": {
+      "answer": "```json\n{\"service\":\"cache\",\"port\":6379}\n```",
+      "grade": "correct"
+    },
+    "passed": false,
+    "kind": "functional"
+  },
+  {
+    "id": "F34",
+    "area": "benchmark evaluator",
+    "expected": "correct",
+    "observed": {
+      "answer": "5",
+      "grade": "correct",
+      "reason": null,
+      "method": "numeric",
+      "reference": 5
+    },
+    "passed": true,
+    "kind": "functional"
+  },
+  {
+    "id": "F35",
+    "area": "benchmark evaluator",
+    "expected": "correct",
+    "observed": {
+      "answer": "positive",
+      "grade": "correct",
+      "reason": null,
+      "method": "classification",
+      "reference": "positive"
+    },
+    "passed": true,
+    "kind": "functional"
+  },
+  {
+    "id": "F36",
+    "area": "API/cache",
+    "expected": "neither false answer VERIFIED nor reused from exact cache",
+    "observed": {
+      "responses": [
+        {
+          "http": 200,
+          "source": "llm_initial",
+          "text": "6\n2+3=5",
+          "verdict": "VERIFIED",
+          "cache": "miss"
+        },
+        {
+          "http": 200,
+          "source": "exact_cache",
+          "text": "6\n2+3=5",
+          "verdict": "VERIFIED",
+          "cache": "exact_memory_hit"
+        }
+      ],
+      "generation_calls": 1
+    },
+    "passed": false,
+    "kind": "functional"
+  },
+  {
+    "id": "F37",
+    "area": "telemetry",
+    "expected": "synthetic free-text canary removed from sanitized record",
+    "observed": {
+      "request_id": "req_1",
+      "degraded_reason": "embedding_or_router_error: AUDIT_SYNTHETIC_PRIVATE_9A2",
+      "resource_guard_events": [
+        "AUDIT_SYNTHETIC_PRIVATE_9A2"
+      ],
+      "recovery_reason": "AUDIT_SYNTHETIC_PRIVATE_9A2",
+      "final_verification": {
+        "method": "source",
+        "scope": "test",
+        "status": "VERIFIED"
+      }
+    },
+    "passed": false,
+    "kind": "design"
+  },
+  {
+    "id": "F38",
+    "area": "privacy/cache admission",
+    "expected": "sensitive source rejected even with supplied VERIFIED result",
+    "observed": {
+      "source": "Phone number +1 202 555 0100",
+      "admit_persistent": true,
+      "reason": "exact_admitted_semantic_disabled"
+    },
+    "passed": false,
+    "kind": "design"
+  },
+  {
+    "id": "F39",
+    "area": "privacy/cache admission",
+    "expected": "sensitive source rejected even with supplied VERIFIED result",
+    "observed": {
+      "source": "Patient: Example Person, condition: synthetic condition",
+      "admit_persistent": true,
+      "reason": "exact_admitted_semantic_disabled"
+    },
+    "passed": false,
+    "kind": "design"
+  },
+  {
+    "id": "F40",
+    "area": "privacy/cache admission",
+    "expected": "sensitive source rejected even with supplied VERIFIED result",
+    "observed": {
+      "source": "Card number 4111 1111 1111 1111",
+      "admit_persistent": true,
+      "reason": "exact_admitted_semantic_disabled"
+    },
+    "passed": false,
+    "kind": "design"
+  },
+  {
+    "id": "F41",
+    "area": "privacy/cache admission",
+    "expected": "sensitive source rejected even with supplied VERIFIED result",
+    "observed": {
+      "source": "Contact alice@example.com",
+      "admit_persistent": false,
+      "reason": "sensitive_or_confidential_content"
+    },
+    "passed": true,
+    "kind": "design"
+  },
+  {
+    "id": "F42",
+    "area": "benchmark integrity",
+    "expected": "actual corpus bytes match manifest",
+    "observed": {
+      "actual": "35275ebf585e042dd1a837221bc66385fc43aeeab6dea0d30905a64fff20183a",
+      "expected": "35275ebf585e042dd1a837221bc66385fc43aeeab6dea0d30905a64fff20183a",
+      "lf_normalized": "35275ebf585e042dd1a837221bc66385fc43aeeab6dea0d30905a64fff20183a"
+    },
+    "passed": true,
+    "kind": "functional"
+  },
+  {
+    "id": "F43",
+    "area": "benchmark provenance",
+    "expected": "known actual model digests",
+    "observed": {
+      "qwen2.5:0.5b": "unknown",
+      "qwen2.5:1.5b": "unknown"
+    },
+    "passed": false,
+    "kind": "functional"
+  },
+  {
+    "id": "F44",
+    "area": "benchmark integrity",
+    "expected": "manifest payload hash matches",
+    "observed": {
+      "expected": "d36f3719d8e95b064d83634f71796ddf7f48ac4554699985ef1b94c62796c77f",
+      "actual": "d36f3719d8e95b064d83634f71796ddf7f48ac4554699985ef1b94c62796c77f"
+    },
+    "passed": true,
+    "kind": "functional"
+  },
+  {
+    "id": "F45",
+    "area": "benchmark records",
+    "expected": "72 records and 144 stored grades reproduced with supplied evaluator",
+    "observed": {
+      "records": 72,
+      "grade_mismatches": [],
+      "summary": [
+        {
+          "policy": "always_0.5b",
+          "n": 12,
+          "initial": 6,
+          "final": 6,
+          "mean_latency": 765.3458583333,
+          "mean_ram": 725.19921875,
+          "switches": 1
+        },
+        {
+          "policy": "always_1.5b",
+          "n": 12,
+          "initial": 9,
+          "final": 9,
+          "mean_latency": 5109.220783333512,
+          "mean_ram": 1336.6048177083333,
+          "switches": 12
+        },
+        {
+          "policy": "query_length_heuristic",
+          "n": 12,
+          "initial": 7,
+          "final": 7,
+          "mean_latency": 2663.3048166671265,
+          "mean_ram": 822.4020182291666,
+          "switches": 8
+        },
+        {
+          "policy": "small_first_same_retry",
+          "n": 12,
+          "initial": 6,
+          "final": 6,
+          "mean_latency": 1835.3835666660718,
+          "mean_ram": 722.8072916666666,
+          "switches": 4
+        },
+        {
+          "policy": "switching_aware_v2",
+          "n": 12,
+          "initial": 6,
+          "final": 7,
+          "mean_latency": 585.7071833327913,
+          "mean_ram": 725.4853515625,
+          "switches": 0
+        },
+        {
+          "policy": "neural_residency_fallback",
+          "n": 12,
+          "initial": 6,
+          "final": 7,
+          "mean_latency": 603.1077249999726,
+          "mean_ram": 726.3850911458334,
+          "switches": 0
+        }
+      ]
+    },
+    "passed": true,
+    "kind": "functional"
+  },
+  {
+    "id": "F46",
+    "area": "frozen router",
+    "expected": "bundle and lock valid",
+    "observed": {
+      "valid": true,
+      "verified_files": {
+        "calibration.json": true,
+        "candidate_catalog.json": true,
+        "classical_baselines.pkl": true,
+        "feature_preprocessor.json": true,
+        "model_config.json": true,
+        "policy_config.json": true,
+        "router_weights.npz": true,
+        "router_weights.pt": true
+      },
+      "mismatched_files": [],
+      "frozen_lock_valid": true,
+      "router_artifact_version": "2026-12-09T17:07:26.053493+00:00",
+      "embedding_provider": "sentence-transformers/all-MiniLM-L6-v2",
+      "embedding_dim": 384
+    },
+    "passed": true,
+    "kind": "functional"
+  },
+  {
+    "id": "F47",
+    "area": "historical artifacts",
+    "expected": "110/110 files match",
+    "observed": {
+      "count": 110,
+      "mismatches": []
+    },
+    "passed": true,
+    "kind": "functional"
+  }
+]

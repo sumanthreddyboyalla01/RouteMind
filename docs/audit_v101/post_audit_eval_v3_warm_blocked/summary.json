@@ -1,0 +1,160 @@
+{
+  "corpus_version": "routemind_post_audit_v3",
+  "evaluator_version": "eval_v4",
+  "verification_version": "routemind_verif_v4",
+  "run_manifest_sha256": "63150fcbd676c8b04bc728b995515153d38cf8b807ba533e36848cd67816cf0f",
+  "corpus_sha256": "40fb9249c948e06f96a1e77b35eb3a40f4d1c24f772492f58d614d90bce555fb",
+  "generated_at_utc": "2026-12-10T18:01:42.823620+00:00",
+  "schedule_mode": "blocked",
+  "total_items_target": 6,
+  "shared_paired_items_count": 6,
+  "interrupted": false,
+  "counterbalanced_schedule": false,
+  "policy_summaries": [
+    {
+      "policy": "always_0.5b",
+      "n": 6,
+      "initial_correct": 3,
+      "initial_unknown": 0,
+      "final_correct": 3,
+      "recovered_count": 0,
+      "damaged_count": 0,
+      "final_accuracy": 0.5,
+      "ci95": [
+        0.1876,
+        0.8124
+      ],
+      "mean_latency_ms": 1140.81,
+      "mean_private_ram_mb": 734.96,
+      "total_switches": 0
+    },
+    {
+      "policy": "always_1.5b",
+      "n": 6,
+      "initial_correct": 4,
+      "initial_unknown": 0,
+      "final_correct": 4,
+      "recovered_count": 0,
+      "damaged_count": 0,
+      "final_accuracy": 0.6667,
+      "ci95": [
+        0.3,
+        0.9032
+      ],
+      "mean_latency_ms": 2115.84,
+      "mean_private_ram_mb": 1352.98,
+      "total_switches": 1
+    },
+    {
+      "policy": "neural_residency_fallback",
+      "n": 6,
+      "initial_correct": 4,
+      "initial_unknown": 0,
+      "final_correct": 4,
+      "recovered_count": 0,
+      "damaged_count": 0,
+      "final_accuracy": 0.6667,
+      "ci95": [
+        0.3,
+        0.9032
+      ],
+      "mean_latency_ms": 3955.93,
+      "mean_private_ram_mb": 1253.51,
+      "total_switches": 2
+    }
+  ],
+  "pairwise_vs_baselines": {
+    "always_0.5b_vs_always_1.5b": {
+      "mcnemar": {
+        "n_paired": 6,
+        "both_correct": 3,
+        "only_strategy_correct": 0,
+        "only_baseline_correct": 1,
+        "both_incorrect": 2,
+        "accuracy_diff": -0.16666666666666666,
+        "exact_mcnemar_p_value": 1.0
+      },
+      "non_inferiority": {
+        "n": 6,
+        "clusters": 6,
+        "clustered_bootstrap": true,
+        "margin_pp": -5.0,
+        "delta_pp": -16.67,
+        "ci95_pp": [
+          -50.0,
+          0.0
+        ],
+        "non_inferior_at_margin": false
+      },
+      "latency_diff_ms": {
+        "n": 6,
+        "clusters": 6,
+        "clustered_bootstrap": true,
+        "mean_diff": -975.027,
+        "ci95": [
+          -1436.636,
+          -588.875
+        ]
+      },
+      "holm_bonferroni_p": 1.0
+    },
+    "always_1.5b_vs_always_0.5b": {
+      "mcnemar": {
+        "n_paired": 6,
+        "both_correct": 3,
+        "only_strategy_correct": 1,
+        "only_baseline_correct": 0,
+        "both_incorrect": 2,
+        "accuracy_diff": 0.16666666666666666,
+        "exact_mcnemar_p_value": 1.0
+      },
+      "holm_bonferroni_p": 1.0
+    },
+    "neural_residency_fallback_vs_always_1.5b": {
+      "mcnemar": {
+        "n_paired": 6,
+        "both_correct": 4,
+        "only_strategy_correct": 0,
+        "only_baseline_correct": 0,
+        "both_incorrect": 2,
+        "accuracy_diff": 0.0,
+        "exact_mcnemar_p_value": null
+      },
+      "non_inferiority": {
+        "n": 6,
+        "clusters": 6,
+        "clustered_bootstrap": true,
+        "margin_pp": -5.0,
+        "delta_pp": 0.0,
+        "ci95_pp": [
+          0.0,
+          0.0
+        ],
+        "non_inferior_at_margin": true
+      },
+      "latency_diff_ms": {
+        "n": 6,
+        "clusters": 6,
+        "clustered_bootstrap": true,
+        "mean_diff": 1840.093,
+        "ci95": [
+          -117.277,
+          4048.562
+        ]
+      },
+      "holm_bonferroni_p": 1.0
+    },
+    "neural_residency_fallback_vs_always_0.5b": {
+      "mcnemar": {
+        "n_paired": 6,
+        "both_correct": 3,
+        "only_strategy_correct": 1,
+        "only_baseline_correct": 0,
+        "both_incorrect": 2,
+        "accuracy_diff": 0.16666666666666666,
+        "exact_mcnemar_p_value": 1.0
+      },
+      "holm_bonferroni_p": 1.0
+    }
+  }
+}

@@ -124,17 +124,20 @@ async def api_stream(
     queue: asyncio.Queue[tuple[str, dict[str, Any]]] = asyncio.Queue(maxsize=512)
     worker_done = asyncio.Event()
     terminal_event: list[tuple[str, dict[str, Any]]] = []
+    dropped_intermediate_events = 0
 
     def _safe_enqueue(item: tuple[str, dict[str, Any]]) -> None:
+        nonlocal dropped_intermediate_events
         try:
             queue.put_nowait(item)
         except asyncio.QueueFull:
-            # Drop excess intermediate deltas gracefully under slow reader; terminal event delivered out-of-band
-            pass
+            # Drop excess intermediate deltas gracefully under slow reader; terminal event reports exact count
+            dropped_intermediate_events += 1
 
     def _finish_stream(term_evt: tuple[str, dict[str, Any]]) -> None:
+        evt_name, payload = term_evt
         if not terminal_event:
-            terminal_event.append(term_evt)
+            terminal_event.append((evt_name, {**payload, "dropped_intermediate_events": dropped_intermediate_events}))
         worker_done.set()
 
     def _emit(evt: str, payload: dict[str, Any]) -> None:

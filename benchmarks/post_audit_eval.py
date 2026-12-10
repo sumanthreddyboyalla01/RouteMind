@@ -29,7 +29,7 @@ from benchmarks.phase7_stats import (
 )
 from training.evaluate import paired_mcnemar_comparison
 
-POST_AUDIT_CORPUS_VERSION = "routemind_post_audit_v2"
+POST_AUDIT_CORPUS_VERSION = "routemind_post_audit_v3"
 
 POST_AUDIT_POLICIES: list[str] = [
     "always_0.5b",
@@ -281,12 +281,16 @@ def _to_bench_item(it: dict[str, Any]) -> BenchmarkItem:
 
 def run_post_audit_evaluation(
     *,
-    output_dir: Path = Path("results/post_audit_eval_v2"),
+    output_dir: Path = Path("results/post_audit_eval_v3"),
     policies: Optional[Sequence[str]] = None,
     max_items: Optional[int] = None,
     max_runtime_seconds: float = 360.0,
+    allow_unknown_digests: bool = False,
+    schedule_mode: str = "interleaved",
 ) -> dict[str, Any]:
-    """Execute independent post-remediation live benchmark with immutable manifests, counterbalanced order & independent grading."""
+    """Execute independent post-remediation live benchmark with immutable manifests, canonical hashes & independent grading."""
+    if schedule_mode not in {"interleaved", "blocked"}:
+        raise ValueError("schedule_mode must be 'interleaved' or 'blocked'.")
     output_dir.mkdir(parents=True, exist_ok=True)
     items = build_post_audit_corpus()
     if max_items is not None:
@@ -307,17 +311,25 @@ def run_post_audit_evaluation(
         if not manifest_path.exists() or not corpus_path.exists():
             raise ValueError("Incompatible or incomplete resume state: missing manifest.json or corpus.jsonl.")
         existing_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        # Recompute canonical manifest SHA-256 directly from stored payload fields to catch field tampering
+        stored_sha = existing_manifest.get("run_manifest_sha256")
+        check_fields = {k: v for k, v in existing_manifest.items() if k != "run_manifest_sha256"}
+        recomputed_existing_sha = hashlib.sha256(
+            json.dumps(check_fields, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        ).hexdigest()
         existing_corpus_sha = hashlib.sha256(corpus_path.read_bytes()).hexdigest()
         if (
-            existing_manifest.get("corpus_version") != POST_AUDIT_CORPUS_VERSION
+            stored_sha != recomputed_existing_sha
+            or existing_manifest.get("corpus_version") != POST_AUDIT_CORPUS_VERSION
             or existing_manifest.get("evaluator_version") != EVALUATOR_VERSION
             or existing_manifest.get("verification_version") != VERIFICATION_VERSION
             or existing_manifest.get("corpus_sha256") != corpus_sha
             or existing_corpus_sha != corpus_sha
             or existing_manifest.get("policies") != sorted(sel_policies)
+            or existing_manifest.get("schedule_mode", "interleaved") != schedule_mode
         ):
             raise ValueError(
-                "Incompatible or stale post-audit evaluation manifest/corpus detected; refusing to mix or overwrite."
+                "Incompatible or tampered post-audit evaluation manifest/corpus detected; refusing to mix or overwrite."
             )
 
     orch = InferenceOrchestrator(
@@ -327,17 +339,26 @@ def run_post_audit_evaluation(
         semantic_cache_enabled_default=False,
         runtime_mode="neural",
     )
+    orch.registry.refresh(orch.engine, force=True)
     reg_entries = orch.registry.get_entries()
     model_digests = {
         m: (reg_entries[m].digest if m in reg_entries and reg_entries[m].digest else "unknown")
         for m in sorted(reg_entries.keys())
     }
+    if not allow_unknown_digests and (
+        not model_digests or any(not v or v == "unknown" for v in model_digests.values())
+    ):
+        orch.shutdown(unload_models=False)
+        raise ValueError(
+            "Incompatible or unknown model digests in candidate registry; set allow_unknown_digests=True only for offline diagnostics."
+        )
     manifest_payload = {
         "corpus_version": POST_AUDIT_CORPUS_VERSION,
         "corpus_sha256": corpus_sha,
         "evaluator_version": EVALUATOR_VERSION,
         "verification_version": VERIFICATION_VERSION,
         "policies": sorted(sel_policies),
+        "schedule_mode": schedule_mode,
         "total_items_target": len(items),
         "num_ctx": 1024,
         "temperature": 0.0,
@@ -355,29 +376,45 @@ def run_post_audit_evaluation(
             raise ValueError("Incompatible run_manifest_sha256 (model digests or config changed) on resume.")
     else:
         corpus_path.write_bytes(corpus_bytes)
-        manifest_path.write_text(json.dumps(manifest_payload, indent=2), encoding="utf-8")
+        manifest_path.write_bytes((json.dumps(manifest_payload, indent=2) + "\n").encode("utf-8"))
 
     existing: dict[str, dict[str, Any]] = {}
+    seen_pairs: set[tuple[str, str]] = set()
     if records_path.exists():
         for line in records_path.read_text(encoding="utf-8").splitlines():
             if not line.strip():
                 continue
             obj = json.loads(line)
-            if obj.get("run_manifest_sha256") != manifest_sha or not obj.get("request_config_key"):
+            pol_v = str(obj.get("policy_name", ""))
+            item_v = str(obj.get("item_id", ""))
+            expected_key = hashlib.sha256(f"{manifest_sha}:{pol_v}:{item_v}".encode("utf-8")).hexdigest()[:24]
+            if (
+                obj.get("run_manifest_sha256") != manifest_sha
+                or obj.get("request_config_key") != expected_key
+                or (pol_v, item_v) in seen_pairs
+            ):
                 orch.shutdown(unload_models=False)
-                raise ValueError("Stale or incompatible record entry in records.jsonl (manifest hash mismatch).")
-            existing[str(obj["request_config_key"])] = obj
+                raise ValueError(
+                    "Stale, duplicated, or tampered record entry in records.jsonl (manifest/key mismatch)."
+                )
+            seen_pairs.add((pol_v, item_v))
+            existing[expected_key] = obj
 
     t_start = time.monotonic()
     interrupted = False
 
-    # Build Latin-square counterbalanced schedule across items & policies to avoid ordering bias
+    # Build explicit Latin-square interleaved or contiguous blocked warm steady-state schedule
     schedule: list[tuple[dict[str, Any], str]] = []
     n_pols = len(sel_policies)
-    for i_idx, it in enumerate(items):
-        for p_offset in range(n_pols):
-            pol = sel_policies[(i_idx + p_offset) % n_pols]
-            schedule.append((it, pol))
+    if schedule_mode == "interleaved":
+        for i_idx, it in enumerate(items):
+            for p_offset in range(n_pols):
+                pol = sel_policies[(i_idx + p_offset) % n_pols]
+                schedule.append((it, pol))
+    else:
+        for pol in sel_policies:
+            for it in items:
+                schedule.append((it, pol))
 
     try:
         for it, pol in schedule:
@@ -556,15 +593,93 @@ def run_post_audit_evaluation(
         "run_manifest_sha256": manifest_sha,
         "corpus_sha256": corpus_sha,
         "generated_at_utc": datetime.now(timezone.utc).isoformat(),
+        "schedule_mode": schedule_mode,
         "total_items_target": len(items),
         "shared_paired_items_count": len(shared_all_items),
         "interrupted": interrupted,
-        "counterbalanced_schedule": True,
+        "counterbalanced_schedule": schedule_mode == "interleaved",
         "policy_summaries": policy_summaries,
         "pairwise_vs_baselines": pairwise,
     }
-    (output_dir / "summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+    (output_dir / "summary.json").write_bytes((json.dumps(summary, indent=2) + "\n").encode("utf-8"))
     return summary
+
+
+def regrade_post_audit_archive(
+    *,
+    source_dir: Path = Path("docs/audit_v101/post_audit_eval_v2"),
+    output_path: Optional[Path] = None,
+) -> dict[str, Any]:
+    """Read-only regrade of immutable archived records under current EVALUATOR_VERSION without altering source artifacts."""
+    corpus_items = {
+        str(obj["id"]): obj
+        for line in (source_dir / "corpus.jsonl").read_text(encoding="utf-8").splitlines()
+        if line.strip()
+        for obj in [json.loads(line)]
+    }
+    records = [
+        json.loads(line)
+        for line in (source_dir / "records.jsonl").read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+    diffs: list[dict[str, Any]] = []
+    by_pol: dict[str, list[dict[str, Any]]] = {}
+    for rec in records:
+        item = _to_bench_item(corpus_items[str(rec["item_id"])])
+        init_txt = rec.get("initial_response_text")
+        fin_txt = rec.get("final_response_text")
+        new_init = (
+            evaluate_response(item, str(init_txt)).status
+            if init_txt is not None and str(init_txt)
+            else ("incorrect" if init_txt is not None else "unknown")
+        )
+        new_fin = (
+            evaluate_response(item, str(fin_txt)).status
+            if rec.get("status") == "completed" and rec.get("final_source") != "deterministic_solver"
+            else ("incorrect" if rec.get("final_source") == "deterministic_solver" else "not_run")
+        )
+        if new_init != rec.get("initial_eval_status") or new_fin != rec.get("final_eval_status"):
+            diffs.append(
+                {
+                    "item_id": rec["item_id"],
+                    "policy_name": rec["policy_name"],
+                    "old_initial_eval": rec.get("initial_eval_status"),
+                    "new_initial_eval": new_init,
+                    "old_final_eval": rec.get("final_eval_status"),
+                    "new_final_eval": new_fin,
+                }
+            )
+        regraded_rec = dict(rec)
+        regraded_rec["regraded_initial_eval_status"] = new_init
+        regraded_rec["regraded_final_eval_status"] = new_fin
+        by_pol.setdefault(str(rec["policy_name"]), []).append(regraded_rec)
+
+    pol_summaries = []
+    for pol, recs in sorted(by_pol.items()):
+        n = len(recs)
+        fin_ok = sum(1 for r in recs if r["regraded_final_eval_status"] == "correct")
+        init_ok = sum(1 for r in recs if r["regraded_initial_eval_status"] == "correct")
+        pol_summaries.append(
+            {
+                "policy": pol,
+                "n": n,
+                "initial_correct": init_ok,
+                "final_correct": fin_ok,
+                "final_accuracy": round(fin_ok / n, 4) if n else 0.0,
+            }
+        )
+
+    report = {
+        "source_dir": str(source_dir),
+        "regraded_with_evaluator_version": EVALUATOR_VERSION,
+        "total_records": len(records),
+        "changed_grade_count": len(diffs),
+        "grade_diffs": diffs,
+        "policy_summaries": pol_summaries,
+    }
+    if output_path is not None:
+        output_path.write_bytes((json.dumps(report, indent=2) + "\n").encode("utf-8"))
+    return report
 
 
 if __name__ == "__main__":
