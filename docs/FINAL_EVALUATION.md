@@ -1,8 +1,8 @@
 # RouteMind Phase 7 Final Evaluation & Research Positioning
 
-**Protocol**: `protocol_v7.0.0` ([EXPERIMENT_PROTOCOL.md](file:///d:/Project2/docs/EXPERIMENT_PROTOCOL.md))  
+**Protocol**: `protocol_v7.0.0` ([EXPERIMENT_PROTOCOL.md](EXPERIMENT_PROTOCOL.md))  
 **Dataset**: `routemind_final_v7_eval.jsonl` (`99` stratified independent queries: `90` objectively evaluable + `9` unsupported open-ended × `7` strategies = **`693` live CPU inferences**)  
-**Artifact Directory**: [results/phase7_final_eval/](file:///d:/Project2/results/phase7_final_eval/summary.json)
+**Artifact Directory**: `results/phase7_final_eval/summary.json`
 
 ---
 
@@ -68,13 +68,13 @@ All strategies ran cleanly in counterbalanced order (`always_1.5b`, `always_0.5b
 - **FrugalGPT** (*Chen et al., 2023*) popularized cascading and learned scoring functions across paid LLM endpoints. RouteMind adapts local cascade mechanics via **budgeted `FallbackController` + deterministic domain verifiers** instead of learned LLM judges, and demonstrates empirically that **when cascade escalation requires cold-loading another LLM on CPU, switching tax (`2.7–3.7s`) shifts the optimal policy toward same-model retry (`0` switches) or static `1.5B`**.
 - **No Unfounded Novelty Claims**: RouteMind does not claim to have invented model routing, semantic caching, or cascade verification; its contribution is an audited, end-to-end local systems implementation exposing real trade-offs under 16 GB CPU memory bounds.
 
-Diagnostic Plots: [results/phase7_final_eval/plots/](file:///d:/Project2/results/phase7_final_eval/plots/01_final_accuracy_comparison.png)
+Diagnostic Plots: `results/phase7_final_eval/plots/01_final_accuracy_comparison.png`
 
 ---
 
 ## 6. Phase 8 Experimental Integrity Audit & Reconciliation (`v1.0.0`)
 
-Audited directly against raw records ([results/phase7_final_eval/records.jsonl](file:///d:/Project2/results/phase7_final_eval/records.jsonl)) and `benchmarks/phase7_stats.py` without modifying original experimental numbers:
+Audited directly against raw records (`results/phase7_final_eval/records.jsonl`) and `benchmarks/phase7_stats.py` without modifying original experimental numbers:
 
 ### A. Evaluation Subset Disclosure
 - `routemind_final_v7_eval.jsonl` contains `198` total items (`180` objective + `18` open-ended). Under CPU execution-time bounds, Phase 7 executed a **stratified `99`-query subset** (`90` objectively evaluable + `9` unsupported open-ended items, `seed=7200`, `693` policy runs). The remaining 99 items remain unbenchmarked reserve items; claims apply to the tested 99-item stratified subset.
@@ -110,4 +110,4 @@ Audited directly against raw records ([results/phase7_final_eval/records.jsonl](
 | `query_length_heuristic` vs `always_0.5b` | `0.062500` | `0.125000` | `0.125000` | Exploratory (Non-significant `+5.6 pp`) |
 
 ### E. Exploratory Label on Phase 7 Embedding Ablation
-- The `TfidfSvd` vs `MiniLM` vs `Lexical-Only` comparison in [PERFORMANCE_REPORT.md](file:///d:/Project2/docs/PERFORMANCE_REPORT.md) re-evaluates architectures on the **previously observed Phase 3 held-out test split (`150` queries)**. Therefore it is strictly **exploratory post-hoc architecture analysis**, not a fresh unseen generalization test.
+- The `TfidfSvd` vs `MiniLM` vs `Lexical-Only` comparison in [PERFORMANCE_REPORT.md](PERFORMANCE_REPORT.md) re-evaluates architectures on the **previously observed Phase 3 held-out test split (`150` queries)**. Therefore it is strictly **exploratory post-hoc architecture analysis**, not a fresh unseen generalization test.

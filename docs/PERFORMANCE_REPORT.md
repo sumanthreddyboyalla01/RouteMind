@@ -2,7 +2,7 @@
 
 ## 1. Embedding & Router Architecture Ablation (Task J — Exploratory Split Reuse)
 
-Evaluated **exploratorily** on the previously observed Phase 3 held-out test split (`150` queries / `300` paired observations) using [phase7_embedding_ablation.py](file:///d:/Project2/benchmarks/phase7_embedding_ablation.py) without modifying frozen `models/router/v1/` (reused test split, not fresh unseen generalization):
+Evaluated **exploratorily** on the previously observed Phase 3 held-out test split (`150` queries / `300` paired observations) using [phase7_embedding_ablation.py](..\benchmarks\phase7_embedding_ablation.py) without modifying frozen `models/router/v1/` (reused test split, not fresh unseen generalization):
 
 | Architecture | Features | MLP Params | Test ROC-AUC | Test PR-AUC | Test Accuracy | Calibrated ECE | Lat Med AE | Mem MAE | Uncached Encode Mean |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -36,7 +36,7 @@ Evaluated **exploratorily** on the previously observed Phase 3 held-out test spl
 
 ## 3. Web API & Live Serving Performance (Tasks L & Q)
 
-Measured via [benchmarks/final_runner.py](file:///d:/Project2/benchmarks/final_runner.py) (`--stage serving`, saved in `results/phase7_serving_benchmark.json`):
+Measured via [benchmarks/final_runner.py](..\benchmarks\final_runner.py) (`--stage serving`, saved in `results/phase7_serving_benchmark.json`):
 - **FastAPI Lifespan Startup**: `462.64 ms` (`TestClient` warm init)
 - **Warmed Endpoint Latencies (`n=15` each)**:
   - `GET /api/v1/health`: `73.46 ms` mean (`P95 78.36 ms`)

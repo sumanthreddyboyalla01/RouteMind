@@ -25,7 +25,7 @@
 ### Baseline Pre-Patch Reproduction (`04c72e698af9ede1c03f604bafaec84689372716`)
 - Tracked-only Windows CRLF extraction (`git archive HEAD`): `69 passed, 1 failed` (`test_phase6_api.py:259` `404 != 200` on missing untracked `results/adaptive_eval_v5/summary.json`).
 - Tracked-only Linux/LF extraction (`git -c core.autocrlf=false archive HEAD`): **`68 passed, 2 failed`** (`test_phase4_orchestration.py:264` `valid=False` due to CRLF→LF conversion in Git; `test_phase6_api.py:259` `404 != 200`).
-- 67 Named Audit Probes ([tests/security/test_audit_probes.py](file:///d:/Project2/tests/security/test_audit_probes.py)): **`16 passed, 51 failed`** (`49` functional/security/research defects + `2` design gates `A07`, `C12`).
+- 67 Named Audit Probes ([tests/security/test_audit_probes.py](..\tests\security\test_audit_probes.py)): **`16 passed, 51 failed`** (`49` functional/security/research defects + `2` design gates `A07`, `C12`).
 
 ---
 
@@ -86,14 +86,14 @@ Tracked-only Git trees (`git write-tree` with **zero** untracked `results/`, `da
 ## 4. Dependency Audit & Software Bill of Materials (SBOM)
 
 - **Lockfiles & SBOM Published**:
-  - [requirements-lock.txt](file:///d:/Project2/requirements-lock.txt) (`32f8cb8c6b1674d8`, complete `.venv` freeze)
-  - [requirements-runtime-lock.txt](file:///d:/Project2/requirements-runtime-lock.txt) (`a2114be721008180`, lean API runtime)
-  - [docs/SBOM.json](file:///d:/Project2/docs/SBOM.json) (`65a2b3f442981050`, CycloneDX-lite `1.5`: `73` PyPI + `347` npm components)
+  - [requirements-lock.txt](..\requirements-lock.txt) (`32f8cb8c6b1674d8`, complete `.venv` freeze)
+  - [requirements-runtime-lock.txt](..\requirements-runtime-lock.txt) (`a2114be721008180`, lean API runtime)
+  - [docs/SBOM.json](SBOM.json) (`65a2b3f442981050`, CycloneDX-lite `1.5`: `73` PyPI + `347` npm components)
 - **Python Vulnerability Scan (OSV PyPI Batch API)**:
   - Upgraded `setuptools==84.2.1` and `filelock==4.4.2`; `pip check` returned `No broken requirements found.`
   - Recorded scan artifact: `results/security_audit_v2/python_osv_audit.json` (`5915f6b2ed7d3c96`) → **`0` findings across `73` PyPI packages**.
 - **Frontend Node/npm Vulnerability Scan**:
-  - Upgraded `vitest@^5.1.2` in [frontend/package.json](file:///d:/Project2/frontend/package.json) and synced [frontend/package-lock.json](file:///d:/Project2/frontend/package-lock.json).
+  - Upgraded `vitest@^5.1.2` in [frontend/package.json](..\frontend\package.json) and synced [frontend/package-lock.json](..\frontend\package-lock.json).
   - `npm audit --json` → **`{"info": 0, "low": 0, "moderate": 0, "high": 0, "critical": 0, "total": 0}`** across **`347` packages**.
 
 ---

@@ -3,7 +3,7 @@
 ## 1. Technology Stack & Constraints
 
 - **Framework**: React 19 + TypeScript (`5.8.3`) built with Vite (`6.4.6`).
-- **Styling**: Tailwind CSS v4 (`@tailwindcss/vite`) with custom slate/indigo/teal control-plane theme and persistent Dark/Light theme toggle ([index.css](file:///d:/Project2/frontend/src/styles/index.css)).
+- **Styling**: Tailwind CSS v4 (`@tailwindcss/vite`) with custom slate/indigo/teal control-plane theme and persistent Dark/Light theme toggle ([index.css](..\frontend\src\styles\index.css)).
 - **Icons & Visualization**: `lucide-react` and `recharts`. Zero runtime CDN scripts, zero external fonts, and zero remote telemetry beacons.
 - **Deployment Binding**: Single-origin production static bundle (`frontend/dist/`) served cleanly by FastAPI on `http://127.0.0.1:8000`. Vite dev server (`127.0.0.1:5173`) proxies `/api` -> `http://127.0.0.1:8000`.
 

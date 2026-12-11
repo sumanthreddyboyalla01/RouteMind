@@ -4,7 +4,7 @@ RouteMind is built as a local-first AI infrastructure platform (`http://127.0.0.
 
 ---
 
-## 1. Local Binding & Request Validation ([middleware.py](file:///d:/Project2/backend/api/middleware.py), [schemas.py](file:///d:/Project2/backend/api/schemas.py))
+## 1. Local Binding & Request Validation ([middleware.py](..\backend\api\middleware.py), [schemas.py](..\backend\api\schemas.py))
 
 - **Loopback Binding Only**: FastAPI binds strictly to `127.0.0.1` (`--workers 1`) and never exposes `0.0.0.0` or external LAN/internet listeners by default.
 - **Host & Origin Enforcement**: `LocalSecurityMiddleware` rejects non-loopback `Host` headers (`127.0.0.1`, `localhost`, `[::1]`) with `HTTP 403` and blocks cross-origin state-changing browser requests (`POST`/`PATCH`/`DELETE`/`PUT`) from untrusted `Origin` values (`HTTP 403`).
@@ -17,7 +17,7 @@ RouteMind is built as a local-first AI infrastructure platform (`http://127.0.0.
 
 ## 2. Filesystem & Execution Safety
 
-- **No Path Traversal**: All dynamic route identifiers (`experiment_id`, `plot_name`, `model_id`, `request_id`) pass `validate_safe_identifier()` ([schemas.py](file:///d:/Project2/backend/api/schemas.py)) rejecting `..`, slashes, and disallowed characters. Experiment artifacts and diagnostic plots are resolved exclusively from an explicit allowlist (`_EXPERIMENT_CATALOG` in [experiments.py](file:///d:/Project2/backend/api/routes/experiments.py)).
+- **No Path Traversal**: All dynamic route identifiers (`experiment_id`, `plot_name`, `model_id`, `request_id`) pass `validate_safe_identifier()` ([schemas.py](..\backend\api\schemas.py)) rejecting `..`, slashes, and disallowed characters. Experiment artifacts and diagnostic plots are resolved exclusively from an explicit allowlist (`_EXPERIMENT_CATALOG` in [experiments.py](..\backend\api\routes\experiments.py)).
 - **No Arbitrary Code Execution**: Neither `VerificationEngine` nor backend routes execute LLM-generated Python code (`CodeVerifier` uses `ast.parse` only) or unrestricted `eval()` (`ArithmeticVerifier` uses a bounded AST whitelist).
 - **No Arbitrary Shell / Model Download Endpoints**: No API route installs external models, triggers `ollama pull`, modifies OS firewall/execution policies, or runs shell commands.
 - **No `dangerouslySetInnerHTML`**: Frontend JSX renders model responses and diagnostics strictly via React text escaping.

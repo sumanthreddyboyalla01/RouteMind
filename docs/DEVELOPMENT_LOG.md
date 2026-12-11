@@ -143,14 +143,14 @@
 ## Phase 6 — Full-Stack Local AI Control Plane (2026-12-10)
 
 ### 1. Phase 5 Audit Findings & Fixes
-- **`ExtractionVerifier` False-Rejection Fixed (`backend/verification/extraction.py`)**: Replaced naive full-sentence substring matching with task-specific entity grounding. Wrapped conversational prose (`"The invoice number provided is INV-9042."`) passes `VERIFIED`, whereas conflicting multiple identifiers (`"INV-9042 or INV-9999"`) and negated identifiers fail `INVALID`; unsupported entity types return `UNCERTAIN`; missing source returns `UNSUPPORTED`. Bumped `VERIFICATION_VERSION = "routemind_verif_v2"` in [exact_cache.py](file:///d:/Project2/backend/caching/exact_cache.py).
+- **`ExtractionVerifier` False-Rejection Fixed (`backend/verification/extraction.py`)**: Replaced naive full-sentence substring matching with task-specific entity grounding. Wrapped conversational prose (`"The invoice number provided is INV-9042."`) passes `VERIFIED`, whereas conflicting multiple identifiers (`"INV-9042 or INV-9999"`) and negated identifiers fail `INVALID`; unsupported entity types return `UNCERTAIN`; missing source returns `UNSUPPORTED`. Bumped `VERIFICATION_VERSION = "routemind_verif_v2"` in [exact_cache.py](..\backend\caching\exact_cache.py).
 - **Verification Metric Auditing (`benchmarks/adaptive_reporting.py`)**: Added explicit `verification_coverage`, `supported_verification_count`, `uncertain_verification_count`, `unsupported_verification_count`, `error_detection_precision`, and `error_detection_recall` separating format/uncertainty from verified semantic detections.
 
 ### 2. Backend, Frontend & Local Startup Implementation
 - **FastAPI Backend (`backend/api/`)**: Single-process ASGI service (`127.0.0.1:8000`, `workers=1`) with lifespan-managed shared `InferenceOrchestrator`, `LocalSecurityMiddleware` (host/origin checks, `128 KB` limit, rate limiting, security headers), SSE verified-buffered vs interactive streaming + client abort cancellation, allowlisted read-only experiment explorer + PNG/SVG plot endpoints, and privacy-safe analytics exports.
 - **React + TypeScript + Tailwind Control Plane (`frontend/`)**: 11 responsive views (`Overview`, `Inference Playground` + policy compare, `Model Registry`, `Hardware Monitor`, `Routing Inspector`, `Verification & Recovery`, `Cache Management` + live 2-call speedup demo, `Analytics`, `Experiments & Benchmarks`, `Settings`, `About & Architecture`), dark/light themes, visibility-aware polling, and explicit read-only `Recorded Demo` mode.
 - **PowerShell Local Scripts (`scripts/`)**: `check_environment.ps1`, `setup.ps1`, `start.ps1`, `stop.ps1` (tracked PIDs only), and `start_demo.ps1`.
-- **Browser & Latency Validation**: Executed full Vitest unit suite + ESLint + TypeScript Vite production build + 10-workflow Playwright Chrome E2E verification with real screenshots (`docs/screenshots/`) and direct HTTP vs `InferenceOrchestrator` comparison (see [docs/WEB_APPLICATION_TESTING.md](docs/WEB_APPLICATION_TESTING.md)).
+- **Browser & Latency Validation**: Executed full Vitest unit suite + ESLint + TypeScript Vite production build + 10-workflow Playwright Chrome E2E verification with real screenshots (`docs/screenshots/`) and direct HTTP vs `InferenceOrchestrator` comparison (see [WEB_APPLICATION_TESTING.md](WEB_APPLICATION_TESTING.md)).
 
 ---
 

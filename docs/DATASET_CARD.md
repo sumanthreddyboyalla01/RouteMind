@@ -14,7 +14,7 @@
 
 ## 2. Phase 7 `routemind_final_v7` Composition & Integrity
 
-Generated deterministically by [benchmarks/final_workloads.py](file:///d:/Project2/benchmarks/final_workloads.py) (`seed=7070`) and frozen cleanly in `datasets/benchmarks/routemind_final_v7_manifest.json`:
+Generated deterministically by [benchmarks/final_workloads.py](..\benchmarks\final_workloads.py) (`seed=7070`) and frozen cleanly in `datasets/benchmarks/routemind_final_v7_manifest.json`:
 
 - **SHA-256 Checksums**:
   - `routemind_final_v7_corpus.jsonl`: `8d7cd6fe3ed366c501f609a016cb0d74e74973c00f6b09118167d28ae944ddbf`
@@ -30,4 +30,4 @@ Generated deterministically by [benchmarks/final_workloads.py](file:///d:/Projec
 
 - `routemind_final_v7` tasks represent structured reasoning, classification, JSON formatting, and static Python trace checks (`max_tokens=24..96`), **not** broad open-world chat benchmarks.
 - `unsupported_open_ended` items have `evaluable_for_accuracy=false` and are excluded from accuracy denominators; they verify that `VerificationEngine` refrains from claiming factual truth.
-- `semantic_cache` adversarial pairs ([phase7_validation.py](file:///d:/Project2/backend/caching/phase7_validation.py)) contain `40` dev + `80` held-out pairs spanning `16` distinct failure modes (`numeric`, `entity`, `negation`, `unit`, `currency`, `date`, `temporal`, `source_context`, `instruction`, `ambiguous_intent`, `conversation_context`, `namespace_isolation`, `model_digest`, `verifier_version`, `ttl_expiration`, `sensitive_content`).
+- `semantic_cache` adversarial pairs ([phase7_validation.py](..\backend\caching\phase7_validation.py)) contain `40` dev + `80` held-out pairs spanning `16` distinct failure modes (`numeric`, `entity`, `negation`, `unit`, `currency`, `date`, `temporal`, `source_context`, `instruction`, `ambiguous_intent`, `conversation_context`, `namespace_isolation`, `model_digest`, `verifier_version`, `ttl_expiration`, `sensitive_content`).

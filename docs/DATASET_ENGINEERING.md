@@ -42,4 +42,4 @@ $env:PYTHONPATH = "."
 .\.venv\Scripts\python.exe scripts\build_dataset.py
 ```
 
-See [datasets/processed/dataset_card.md](file:///d:/Project2/datasets/processed/dataset_card.md) and [datasets/processed/dataset_manifest.json](file:///d:/Project2/datasets/processed/dataset_manifest.json) for checksums and exact category breakdowns.
+See [datasets/processed/dataset_card.md](..\datasets\processed\dataset_card.md) and [datasets/processed/dataset_manifest.json](..\datasets\processed\dataset_manifest.json) for checksums and exact category breakdowns.

@@ -1,0 +1,70 @@
+name: RouteMind CI
+
+on:
+  push:
+    branches: [main, "remediate/*"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backend-lean:
+    name: Backend Security Suite (Lean Pinned Runtime)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: requirements-runtime-lock.txt
+      - name: Install pinned lean serving dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-runtime-lock.txt pytest
+          pip check
+      - name: Run security and integrity tests
+        run: python -m pytest tests/security -q
+
+  backend-full-offline:
+    name: Backend Full Offline Suite (225 Tests)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: "pip"
+          cache-dependency-path: requirements-lock.txt
+      - name: Install pinned Python environment (CPU)
+        run: |
+          python -m pip install --upgrade pip
+          pip install --extra-index-url https://download.pytorch.org/whl/cpu -r requirements-lock.txt
+          pip check
+      - name: Run unit and security test suites
+        run: python -m pytest tests/unit tests/security -q
+
+  frontend-build-and-test:
+    name: Frontend Lint, Test & Demo Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install npm dependencies
+        run: npm ci
+      - name: Lint, test, and build production + static demo bundles
+        run: |
+          npm run lint
+          npm test
+          npm run build
+          npm run build:demo

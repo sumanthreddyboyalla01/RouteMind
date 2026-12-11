@@ -10,9 +10,9 @@
 
 ## 1. Project Overview & Live Recorded Demo
 
-- **Source Repository**: https://github.com/sumanthreddyboyalla01/RouteMind (`v1.0.1` local release candidate; pending push authorization)
+- **Source Repository**: https://github.com/sumanthreddyboyalla01/RouteMind (`v1.0.1` published release)
 - **Recorded Static Portfolio Demo (`frontend/dist-demo/`)**: Ready for zero-cost static hosting on GitHub Pages or Cloudflare Pages (`VITE_DEMO_ONLY=true`, zero requests to visitor localhost).
-  - **Public URL Status**: *Pending deployment authorization* — build locally or preview via `python scripts/launch.py demo` (`http://127.0.0.1:4173`) or see [docs/LOCAL_DEPLOYMENT.md](docs/LOCAL_DEPLOYMENT.md) for zero-cost GitHub Pages / Cloudflare Pages publishing instructions.
+  - **Local Preview & Packaging**: Run `.\.venv\Scripts\python.exe scripts\launch.py demo` (`http://127.0.0.1:4173`), deploy `frontend/dist-demo/` (see [docs/LOCAL_DEPLOYMENT.md](docs/LOCAL_DEPLOYMENT.md)), or inspect the standalone `RouteMind-v1.0.1-Static-Demo.zip` artifact produced during release closure.
 
 **Measurement Scope Disclosure**:
 - **Live Local Inference**: Executes real local `qwen2.5:0.5b` / `qwen2.5:1.5b` weights via Ollama on `127.0.0.1`.
@@ -61,7 +61,7 @@ flowchart LR
 ## 4. Custom Neural Router Architecture (`models/router/v1/`)
 
 - **Input Representation (`424` dimensions)**: `384`-d L2-normalized MiniLM query embedding (`all-MiniLM-L6-v2`) + `12` lexical/structural prompt features + `8` live hardware features + `20` candidate model capability/historical prior features (`train`-only fitted standardization).
-- **Network Topology**: Candidate-conditioned shared encoder (`424 → 64`, ReLU, Dropout `0.1`, plus linear projection residual) branching into 3 prediction heads: correctness logit (temperature-calibrated BCE), `log(latency_ms)` (Huber loss), and `private_ram_mb` (Huber loss).
+- **Network Topology**: Candidate-conditioned shared encoder (`424 → 64`, `LayerNorm`, `GELU`, `Dropout(0.1)`, linear projection residual, `hidden1=64`, `hidden2=32`, `use_fc2=false` per [model_config.json](models/router/v1/model_config.json)) branching into 3 prediction heads: correctness logit (temperature-calibrated BCE), `log(latency_ms)` (Huber loss), and `private_ram_mb` (Huber loss).
 - **Offline Held-Out Evaluation (`n = 150` unseen `routemind_v2.0.0` test queries, `300` candidate rows)**:
   - Candidate Correctness ROC-AUC: **`0.7851`** | PR-AUC: **`0.7520`** | Candidate Accuracy: **`71.0%`** *(predicting whether candidate `(q, m)` succeeds — not open-world accuracy)*
   - Calibrated ECE: `0.1004` | Latency Median Abs Error: `149.30 ms` | Private RAM MAE: `133.48 MB`
@@ -95,6 +95,16 @@ flowchart LR
 - **Cache Scaling (`results/phase7_cache_workloads.json`)**: On the repeat-query workload (`0% → 75%` exact repeat rate), mean request latency dropped from **`272.20 ms` → `76.01 ms`** (**`-72.1%`**), with exact memory-cache hits around **`~1.0 ms`** (`0.905–0.987 ms`).
 - **Serving & Frontend Bundle ([PERFORMANCE_REPORT.md](docs/PERFORMANCE_REPORT.md))**: FastAPI handled `50/50` sustained requests with `0` errors (`127.63 ms` mean, `+1.47 MB` RSS growth); Vite code-splitting cut initial JS entry from **`751.49 kB → 229.88 kB` (`-69.4%`)**.
 
+### Post-Audit `v1.0.1` Verification & Corrected Benchmarks (`eval_v5`)
+
+Historical Phase 7 baselines above used earlier evaluation rules (`eval_v3` prior to strict JSON-fence and numerical precision fixes). After resolving audit findings `RM-01`–`RM-57` and `V5-01`, the repository includes:
+
+- **Immutable `v2` Read-Only Regrade ([regraded_eval_v4_summary.json](docs/audit_v101/post_audit_eval_v2/regraded_eval_v4_summary.json) & [regraded_eval_v5_summary.json](docs/audit_v101/post_audit_eval_v2/regraded_eval_v5_summary.json))**: Regrading the preserved 72-record `post_audit_eval_v2` dataset flipped **6/72** strict-JSON grades on `pa_json_00` (`always_1.5b`: `9/12 → 8/12`, `66.67%`; `always_0.5b`: `6/12 → 5/12`, `41.67%`; `neural_residency_fallback`: `7/12 → 6/12`, `50.0%`).
+- **Clean-Digest `routemind_post_audit_v3` Interleaved Pilot (`12` items × `6` policies = `72` runs, [summary.json](docs/audit_v101/post_audit_eval_v3/summary.json), verified unchanged under `eval_v5` in [regraded_eval_v5_summary.json](docs/audit_v101/post_audit_eval_v3/regraded_eval_v5_summary.json))**:
+  `always_1.5b` **`8/12` (`66.67%`)** @ `2,612.81 ms` (`6` switches) vs `neural_residency_fallback` **`6/12` (`50.0%`)** @ `1,021.18 ms` (`1` switch) vs `always_0.5b` **`5/12` (`41.67%`)** @ `1,239.91 ms` (`1` switch).
+- **Separate Warm Contiguous `blocked` Steady-State Pilot (`6` items × `3` policies = `18` runs, [summary.json](docs/audit_v101/post_audit_eval_v3_warm_blocked/summary.json))**:
+  `always_1.5b` **`4/6` (`66.67%`)** @ `2,115.84 ms` (`1` switch, `1,352.98 MB` RAM) vs `always_0.5b` **`3/6` (`50.0%`)** @ `1,140.81 ms` (`0` switches, `734.96 MB` RAM) vs `neural_residency_fallback` **`4/6` (`66.67%`)** @ `3,955.93 ms` (`2` switches, `1,253.51 MB` RAM), confirming interleaved switching penalties rather than universal warm-latency gains.
+
 ---
 
 ## 7. Honest Negative Experimental Findings
@@ -124,16 +134,19 @@ ollama pull qwen2.5:0.5b
 ollama pull qwen2.5:1.5b
 ```
 
-### Lean Runtime Installation vs Full Training Setup
+### Lean Runtime Installation vs Full Reproducible Setup
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install --upgrade pip
 
-# Option A: Lean serving runtime (FastAPI + Ollama + deterministic verifiers + heuristic fallback)
-.\.venv\Scripts\python.exe -m pip install -r requirements-runtime.txt
+# Option A: Pinned lean serving runtime (recommended reproducible serving install)
+.\.venv\Scripts\python.exe -m pip install -r requirements-runtime-lock.txt
 
-# Option B: Full ML router + MiniLM + training + benchmark + plot stack (recommended for neural routing)
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+# Option B: Exact pinned full environment (Python 3.14 Windows CPU stack: neural router + tests + plots)
+.\.venv\Scripts\python.exe -m pip install --extra-index-url https://download.pytorch.org/whl/cpu -r requirements-lock.txt
+
+# Option C: Cross-platform unpinned ranges (when adapting Python/OS versions)
+# .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 
 # Frontend production & static demo builds:
 Set-Location frontend; npm ci; npm run build; npm run build:demo; Set-Location ..
@@ -185,7 +198,7 @@ Set-Location frontend; npm audit --json; npm run lint; npm test; npm run build; 
 
 ## 11. Security, Privacy, Limitations & Portfolio Materials
 
-- **Security & Privacy ([SECURITY_AND_PRIVACY.md](docs/SECURITY_AND_PRIVACY.md))**: Binds strictly to `127.0.0.1` (`workers=1`), enforces `Host` (`1..65535`, non-empty) and same-origin/allowlisted `Origin` checks (blocking DNS rebinding & `Origin: null` CSRF), ASCII-validated ephemeral local session tokens (`X-RouteMind-Token`) on state-changing admin routes, streaming ASGI `128 KB` body limits, sanitized `422` validation errors, `allow_pickle=False` on live NumPy weights, non-overridable `ResourceGuard`, `qwen3.5:4b` policy exclusion (`HTTP 403`), zero prompt/response persistence or non-allowlisted enum-only telemetry persistence unless opted in, explicit `allow_source_cache` guard on source-bearing exact cache writes, static `_headers` CSP/security headers, structural JSON-quoted source delimiters (passive framing only — not an OS security isolation boundary; model outputs never invoke privileged host actions), and zero host execution of LLM code. Point-in-time dependency scans (`2026-12-11`): `npm audit --json` reported `0` known advisories across `347` packages (`vitest@^5.1.2`) and OSV PyPI batch scan reported `0` known advisories across `73` installed packages (`setuptools 84.2.1`, `filelock 4.4.2`). See [docs/SECURITY_AUDIT_REMEDIATION_V3.md](docs/SECURITY_AUDIT_REMEDIATION_V3.md), [docs/FINAL_STABLE_RELEASE_AUDIT.md](docs/FINAL_STABLE_RELEASE_AUDIT.md), and [docs/audit_v101/](docs/audit_v101/).
+- **Security & Privacy ([SECURITY.md](SECURITY.md), [SECURITY_AND_PRIVACY.md](docs/SECURITY_AND_PRIVACY.md))**: Binds strictly to `127.0.0.1` (`workers=1`), enforces `Host` (`1..65535`, non-empty) and same-origin/allowlisted `Origin` checks (blocking DNS rebinding & `Origin: null` CSRF), ASCII-validated ephemeral local session tokens (`X-RouteMind-Token`) on state-changing admin routes, streaming ASGI `128 KB` body limits, sanitized `422` validation errors, `allow_pickle=False` on live NumPy weights, non-overridable `ResourceGuard`, `qwen3.5:4b` policy exclusion (`HTTP 403`), zero prompt/response persistence or non-allowlisted enum-only telemetry persistence unless opted in, explicit `allow_source_cache` guard on source-bearing exact cache writes, static `_headers` CSP/security headers, structural JSON-quoted source delimiters (passive framing only — not an OS security isolation boundary; model outputs never invoke privileged host actions), and zero host execution of LLM code. Point-in-time dependency scans (`2026-12-11`): `npm audit --json` reported `0` known advisories across `347` packages (`vitest@^5.1.2`) and OSV PyPI batch scan reported `0` known advisories across `73` installed packages (`setuptools 84.2.1`, `filelock 4.4.2`). See [docs/SECURITY_AUDIT_REMEDIATION_V3.md](docs/SECURITY_AUDIT_REMEDIATION_V3.md), [docs/FINAL_STABLE_RELEASE_AUDIT.md](docs/FINAL_STABLE_RELEASE_AUDIT.md), and [docs/audit_v101/](docs/audit_v101/).
 - **Known Limitations ([LIMITATIONS.md](docs/LIMITATIONS.md))**: Single Windows 11 CPU workstation only, `99/198` stratified final benchmark subset, scoped deterministic verification (open-ended text returns `UNCERTAIN`/`UNSUPPORTED`), semantic caching disabled by default, single-user localhost posture (not hardened for public multi-tenant hosting).
 - **Portfolio & Career Docs**: [PORTFOLIO_CASE_STUDY.md](docs/PORTFOLIO_CASE_STUDY.md) · [RESUME_BULLETS.md](docs/RESUME_BULLETS.md) · [INTERVIEW_GUIDE.md](docs/INTERVIEW_GUIDE.md) · [LINKEDIN_PROJECT.md](docs/LINKEDIN_PROJECT.md) · [DEMO_VIDEO_SCRIPT.md](docs/DEMO_VIDEO_SCRIPT.md) · [FINAL_EVALUATION.md](docs/FINAL_EVALUATION.md)
 
