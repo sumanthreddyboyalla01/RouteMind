@@ -1,4 +1,4 @@
-name: RouteMind CI
+﻿name: RouteMind CI
 
 on:
   push:
@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   backend-lean:
-    name: Backend Security Suite (Lean Pinned Runtime)
+    name: Backend Integrity Checks (Lean Pinned Runtime)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -26,8 +26,8 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements-runtime-lock.txt pytest
           pip check
-      - name: Run security and integrity tests
-        run: python -m pytest tests/security -q
+      - name: Run lean-compatible integrity tests
+        run: python -m pytest tests/security/test_step1_integrity.py -q
 
   backend-full-offline:
     name: Backend Full Offline Suite (225 Tests)
@@ -68,3 +68,4 @@ jobs:
           npm test
           npm run build
           npm run build:demo
+
