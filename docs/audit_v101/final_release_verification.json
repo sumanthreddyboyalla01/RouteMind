@@ -1,0 +1,134 @@
+{
+  "release_version": "1.0.1",
+  "release_decision": "APPROVED FOR STABLE LOCAL EXPERIMENTAL RELEASE — v1.0.1",
+  "baseline_audited_commit": "761e7dff63bd2b9d6529e0fafcf0d3e34724e557",
+  "branch": "remediate/v1.0.1",
+  "target_github": "https://github.com/sumanthreddyboyalla01/RouteMind.git",
+  "generated_at_utc": "2026-12-11T01:55:00Z",
+  "steps": {
+    "step1_repository_integrity": {
+      "status": "PASS",
+      "tracked_files": 439,
+      "git_fsck_full_exit_code": 0,
+      "uncommitted_changes_on_baseline": 0,
+      "remote_url": "https://github.com/sumanthreddyboyalla01/RouteMind.git"
+    },
+    "step2_security_scan": {
+      "status": "PASS",
+      "scanners_not_installed_reported_honestly": ["bandit", "pip-audit", "safety", "detect-secrets", "gitleaks", "semgrep"],
+      "custom_ast_and_regex_scan": {
+        "files_scanned": 439,
+        "git_history_secret_matches": 0,
+        "secrets_found": 0,
+        "local_user_paths_found": 0,
+        "tracked_sqlite_or_env_files": 0,
+        "unsafe_eval_exec_or_shell_true": 0,
+        "frontend_dom_xss_sinks": 0,
+        "all_interface_0_0_0_0_binds": 0,
+        "offline_eval_pickle_note": "training/train.py:788 offline classical_baselines evaluation only; live runtime uses np.load(..., allow_pickle=False)",
+        "parameterized_sql_note": "SQLiteCacheStore and PersistentEmbeddingCache use parameterized ? values; table_name internal constant only"
+      }
+    },
+    "step3_dependency_security": {
+      "status": "PASS",
+      "pip_check_exit_code": 0,
+      "pypi_packages": 73,
+      "lockfile_drift_count": 0,
+      "runtime_lock_packages": 21,
+      "python_osv_audit_file": "docs/audit_v101/python_osv_audit_final.json",
+      "python_osv_scanned_at_utc": "2026-12-11T01:48:03Z",
+      "python_osv_vulnerabilities": 0,
+      "npm_audit_file": "docs/audit_v101/npm_audit_final.json",
+      "npm_audit_exit_code": 0,
+      "npm_packages_total": 347,
+      "npm_packages_prod": 46,
+      "npm_packages_dev": 302,
+      "npm_vulnerabilities": 0,
+      "sbom_counts_match": true
+    },
+    "step4_backend_verification": {
+      "status": "PASS",
+      "command": ".venv\\Scripts\\python.exe -m pytest tests/unit tests/security tests/integration -q",
+      "exit_code": 0,
+      "total_collected": 230,
+      "total_passed": 230,
+      "offline_passed": 225,
+      "live_ollama_passed": 5,
+      "skipped": 0,
+      "failed": 0,
+      "duration_seconds": 73.36
+    },
+    "step5_frontend_and_static_demo": {
+      "status": "PASS",
+      "npm_ci_exit_code": 0,
+      "npm_run_lint_exit_code": 0,
+      "vitest_passed": 6,
+      "vitest_total": 6,
+      "npm_run_build_exit_code": 0,
+      "npm_run_build_demo_exit_code": 0,
+      "browser_e2e_live": {
+        "navigated_all_11_routes": true,
+        "playground_inference_completed": true,
+        "sse_overflow_notice_rendered": true,
+        "settings_patch_status": 200,
+        "mobile_390x844_ok": true,
+        "console_errors": [],
+        "page_errors": []
+      },
+      "browser_e2e_static_demo": {
+        "files_bundled": 30,
+        "has_headers_file": true,
+        "csp_header_present": true,
+        "x_frame_options": "DENY",
+        "x_content_type_options": "nosniff",
+        "recorded_demo_badge_visible": true,
+        "screenshot_200": true,
+        "plot_200": true,
+        "navigated_all_11_routes": true,
+        "mobile_390x844_ok": true,
+        "api_or_localhost_network_hits": [],
+        "console_errors": [],
+        "page_errors": [],
+        "sensitive_files_bundled": []
+      }
+    },
+    "step6_ml_and_research_integrity": {
+      "status": "PASS",
+      "router_bundle_valid": true,
+      "router_frozen_lock_valid": true,
+      "router_artifacts_verified": 8,
+      "recorded_experiments_verified": 110,
+      "recorded_experiments_mismatches": 0,
+      "post_audit_eval_v3_interleaved_records": 72,
+      "post_audit_eval_v3_warm_blocked_records": 18,
+      "eval_v5_regrade_changes_on_v3": 0,
+      "adaptive_universal_superiority_claimed": false,
+      "general_factual_verification_claimed": false
+    },
+    "step7_release_hygiene": {
+      "status": "PASS",
+      "version_files_consistent_v1_0_1": [
+        "pyproject.toml",
+        "backend/api/main.py",
+        "frontend/package.json",
+        "CHANGELOG.md",
+        "docs/RELEASE_NOTES.md",
+        "README.md"
+      ],
+      "mit_license_verified": true,
+      "third_party_attribution_verified": true,
+      "static_demo_zip": {
+        "path": "results/security_audit_v4/RouteMind-v1.0.1-Static-Demo.zip",
+        "size_bytes": 1416218,
+        "sha256": "12c67937c8bc938251d992e1d92c2849c828eead767b6ca5798cf23832f3a4eb"
+      }
+    }
+  },
+  "ledger_reconciliation": {
+    "ledger_file": "docs/audit_v101/ledger.json",
+    "total_findings": 58,
+    "fixed": 40,
+    "partially_fixed": 8,
+    "accepted_risk": 10
+  }
+}

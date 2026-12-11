@@ -1,6 +1,10 @@
 # Changelog
 
-## `[1.0.1]` — Independent Security, Correctness, Research & Release Remediation (2026-12-10)
+## `[1.0.1]` — Independent Security, Correctness, Research & Release Remediation (2026-12-11)
+
+### Fixed (`RM-35` – `RM-57`, `V5-01`)
+- **Fifth Audit Exact Rational & Zero/Nonzero Contract (`V5-01`)**: Replaced rounded float comparison (`round(..., 6)` & `1e-9` absolute tolerance floor) in `backend/verification/arithmetic.py` and `backend/evaluation/evaluator.py` (`eval_v5`) with bounded `fractions.Fraction`/`decimal.Decimal` AST evaluation (`safe_eval_arithmetic_expr_exact`), lossless rational solver formatting (`"0.0000000001"` / `"1/3"`), strict zero-vs-nonzero rejection, `UNCERTAIN` verdict for unannotated decimal approximations of non-terminating rationals, valid scientific-notation parsing (`1e-10`), `routemind_verif_v5` / `routemind_resp_cache_v5` version isolation, and verified zero grade drift across `post_audit_eval_v3` archives (`regraded_eval_v5_summary.json`).
+- **Fourth Audit Contracts, Schema Budgets, Telemetry & Provenance (`RM-50` – `RM-57`)**: Enforced full-response canonical arithmetic & extraction wrapper contracts, duplicate-free JSON key checks, `_SchemaValidationInconclusive` propagation across combinators/`$ref` (`status="ERROR"`, `format_valid=None`), bounded regex syntax disclosure (`ACCEPTED RISK`), typed enum telemetry sanitization, explicit `allow_source_cache` opt-in, `.gitattributes -text` preservation & `ERRATUM_F42.md`, non-`unknown` Ollama digests & `post_audit_eval_v3` interleaved vs warm-blocked runs, and `dropped_intermediate_events` SSE overflow telemetry + Playground amber UI notice (`RM-45`).
 
 ### Fixed (`RM-01` – `RM-34`)
 - **Cross-Platform Integrity & Clean-Clone Reproducibility (`RM-16`, `RM-18`, `RM-22`)**: Added `.gitattributes` (`-text` on frozen `models/router/v1/*`, `datasets/*`, and binary media) so LF/Linux and CRLF/Windows checkouts match exact SHA-256 bytes; committed sanitized snapshots in `datasets/benchmarks/recorded_experiments/`; added trust-anchor & non-circular `frozen_eval_config.json` enforcement + symlink/path-escape checks in `verify_router_bundle_integrity`; added explicit `runtime_mode` (`auto | neural | lean`) in `InferenceOrchestrator` failing loudly in `neural` mode instead of silently downgrading.

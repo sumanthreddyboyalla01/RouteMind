@@ -2,7 +2,7 @@
 
 **RouteMind** is a local AI inference orchestration platform that predicts language-model performance and balances response quality, latency, memory consumption, and execution reliability under hardware constraints.
 
-> **Project Highlights**: Engineered end-to-end on consumer CPU hardware (`15.70 GB` RAM, `₹0` API/cloud budget) with a `31,683`-parameter PyTorch→NumPy multi-task router (`models/router/v1`), residency switching hysteresis, AST/schema response verification, bounded recovery, exact/guarded semantic caching, a single-worker FastAPI control plane, and an 11-view React + TypeScript observability console (`75` backend tests + `6` frontend tests + `13` browser E2E checks).
+> **Project Highlights**: Engineered end-to-end on consumer CPU hardware (`15.70 GB` RAM, `₹0` API/cloud budget) with a `31,683`-parameter PyTorch→NumPy multi-task router (`models/router/v1`), residency switching hysteresis, exact rational/AST/schema response verification (`routemind_verif_v5`), bounded recovery, exact/guarded semantic caching, a single-worker FastAPI control plane, and an 11-view React + TypeScript observability console (`230` backend unit/security/live tests + `6` frontend tests + headless Chrome live/CSP validation).
 
 ![RouteMind Overview Console](docs/screenshots/01_overview_desktop.png)
 
@@ -10,7 +10,7 @@
 
 ## 1. Project Overview & Live Recorded Demo
 
-- **Source Repository**: https://github.com/sumanthreddyboyalla01/RouteMind *(preparation candidate `v1.0.0`; pending push authorization)*
+- **Source Repository**: https://github.com/sumanthreddyboyalla01/RouteMind (`v1.0.1` local release candidate; pending push authorization)
 - **Recorded Static Portfolio Demo (`frontend/dist-demo/`)**: Ready for zero-cost static hosting on GitHub Pages or Cloudflare Pages (`VITE_DEMO_ONLY=true`, zero requests to visitor localhost).
   - **Public URL Status**: *Pending deployment authorization* — build locally or preview via `python scripts/launch.py demo` (`http://127.0.0.1:4173`) or see [docs/LOCAL_DEPLOYMENT.md](docs/LOCAL_DEPLOYMENT.md) for zero-cost GitHub Pages / Cloudflare Pages publishing instructions.
 
@@ -30,7 +30,7 @@ Indiscriminately running `4B+` local models on consumer laptops saturates system
 1. **Multi-Task Neural Router (`models/router/v1`)**: `31,683`-parameter PyTorch MLP exported cleanly to `117 KB` NumPy (`allow_pickle=False`), predicting `(P(correct), log latency, private RAM)` over `424` pre-inference features across `2,034` real CPU observations.
 2. **Residency & Margin-Gated Scheduling**: `ModelResidencyManager` + `switching_aware_v2` model load-delay hysteresis and eliminate permanent cold `1.5B` lock-in, paired with monotonic `RequestDeadline` enforcement, `ResourceAwareScheduler` queues, and non-overridable `ResourceGuard` safety bounds.
 3. **Zero-`regex` DirectTorch MiniLM**: Built `_DirectTorchMiniLM` (`torch` + `tokenizers` + `safetensors`) achieving bit-for-bit cosine parity (`1.000000000`, max diff `5.96e-8`) with `sentence-transformers` without triggering Windows Application Control restrictions on `regex._regex.pyd`.
-4. **Scoped Deterministic Verification & Bounded Fallback**: AST-safe arithmetic solver, JSON schema/field validators, prose-aware entity grounding (`routemind_verif_v2`), code syntax AST parsing (zero host execution), `17`-category taxonomy, and single-lease `FallbackController`.
+4. **Scoped Deterministic Verification & Bounded Fallback**: Exact rational AST math solver (`routemind_verif_v5`), fail-closed JSON schema/field validators, field-role entity grounding, code syntax AST parsing (zero host execution), `17`-category taxonomy, and single-lease `FallbackController`.
 5. **Exact & Adversarially Guarded Semantic Caching**: Content-hash exact response caching (`272.20 ms → 76.01 ms` repeat workload speedup) plus disabled-by-default semantic caching audited against `120` adversarial traps (`0/64` held-out false reuse).
 6. **Full-Stack Control Plane & Code-Split SPA**: Single-worker FastAPI server (`127.0.0.1:8000`) with SSE verified/interactive streaming + 11-page React 19 + TypeScript UI (`751.49 kB → 229.88 kB` entry JS, `-69.4%`).
 
@@ -177,15 +177,15 @@ Set-Location frontend; npm ci; npm run build; npm run build:demo; Set-Location .
 - **API Documentation**: Interactive OpenAPI/Swagger UI at `http://127.0.0.1:8000/api/docs` when running locally, and full contracts in [docs/API_REFERENCE.md](docs/API_REFERENCE.md).
 - **Automated Test Suite**:
 ```powershell
-.\.venv\Scripts\python.exe -m pytest tests\unit tests\integration -v
-Set-Location frontend; npm audit --omit=dev; npm run lint; npm run build; npm run build:demo; npm test; Set-Location ..
+.\.venv\Scripts\python.exe -m pytest tests\unit tests\security tests\integration -q
+Set-Location frontend; npm audit --json; npm run lint; npm test; npm run build; npm run build:demo; Set-Location ..
 ```
 
 ---
 
 ## 11. Security, Privacy, Limitations & Portfolio Materials
 
-- **Security & Privacy ([SECURITY_AND_PRIVACY.md](docs/SECURITY_AND_PRIVACY.md))**: Binds strictly to `127.0.0.1` (`workers=1`), enforces `Host` (`1..65535`, non-empty) and same-origin/allowlisted `Origin` checks (blocking DNS rebinding & `Origin: null` CSRF), ASCII-validated ephemeral local session tokens (`X-RouteMind-Token`) on state-changing admin routes, streaming ASGI `128 KB` body limits, sanitized `422` validation errors, `allow_pickle=False` on live NumPy weights, non-overridable `ResourceGuard`, `qwen3.5:4b` policy exclusion (`HTTP 403`), zero prompt/response persistence or non-allowlisted telemetry persistence unless opted in, static `_headers` CSP/security headers, structural JSON-quoted source delimiters (passive framing only — not an OS security isolation boundary; model outputs never invoke privileged host actions), and zero host execution of LLM code. Point-in-time dependency scans (`2026-12-10`): `npm audit --json` reported `0` known advisories across `347` packages (`vitest@^5.1.2`) and OSV PyPI batch scan reported `0` known advisories across `73` installed packages (`setuptools 84.2.1`, `filelock 4.4.2`). See [docs/SECURITY_AUDIT_REMEDIATION_V2.md](docs/SECURITY_AUDIT_REMEDIATION_V2.md) and [docs/audit_v101/](docs/audit_v101/).
+- **Security & Privacy ([SECURITY_AND_PRIVACY.md](docs/SECURITY_AND_PRIVACY.md))**: Binds strictly to `127.0.0.1` (`workers=1`), enforces `Host` (`1..65535`, non-empty) and same-origin/allowlisted `Origin` checks (blocking DNS rebinding & `Origin: null` CSRF), ASCII-validated ephemeral local session tokens (`X-RouteMind-Token`) on state-changing admin routes, streaming ASGI `128 KB` body limits, sanitized `422` validation errors, `allow_pickle=False` on live NumPy weights, non-overridable `ResourceGuard`, `qwen3.5:4b` policy exclusion (`HTTP 403`), zero prompt/response persistence or non-allowlisted enum-only telemetry persistence unless opted in, explicit `allow_source_cache` guard on source-bearing exact cache writes, static `_headers` CSP/security headers, structural JSON-quoted source delimiters (passive framing only — not an OS security isolation boundary; model outputs never invoke privileged host actions), and zero host execution of LLM code. Point-in-time dependency scans (`2026-12-11`): `npm audit --json` reported `0` known advisories across `347` packages (`vitest@^5.1.2`) and OSV PyPI batch scan reported `0` known advisories across `73` installed packages (`setuptools 84.2.1`, `filelock 4.4.2`). See [docs/SECURITY_AUDIT_REMEDIATION_V3.md](docs/SECURITY_AUDIT_REMEDIATION_V3.md), [docs/FINAL_STABLE_RELEASE_AUDIT.md](docs/FINAL_STABLE_RELEASE_AUDIT.md), and [docs/audit_v101/](docs/audit_v101/).
 - **Known Limitations ([LIMITATIONS.md](docs/LIMITATIONS.md))**: Single Windows 11 CPU workstation only, `99/198` stratified final benchmark subset, scoped deterministic verification (open-ended text returns `UNCERTAIN`/`UNSUPPORTED`), semantic caching disabled by default, single-user localhost posture (not hardened for public multi-tenant hosting).
 - **Portfolio & Career Docs**: [PORTFOLIO_CASE_STUDY.md](docs/PORTFOLIO_CASE_STUDY.md) · [RESUME_BULLETS.md](docs/RESUME_BULLETS.md) · [INTERVIEW_GUIDE.md](docs/INTERVIEW_GUIDE.md) · [LINKEDIN_PROJECT.md](docs/LINKEDIN_PROJECT.md) · [DEMO_VIDEO_SCRIPT.md](docs/DEMO_VIDEO_SCRIPT.md) · [FINAL_EVALUATION.md](docs/FINAL_EVALUATION.md)
 

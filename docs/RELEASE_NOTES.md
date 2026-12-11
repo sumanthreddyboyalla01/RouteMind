@@ -1,12 +1,19 @@
-# RouteMind `v1.0.0` Release Notes
+# RouteMind `v1.0.1` Release Notes
 
-**Release Date**: 2026-12-10  
+**Release Date**: 2026-12-11  
 **Target Remote**: `https://github.com/sumanthreddyboyalla01/RouteMind.git`  
-**License**: MIT (original source code, synthetic corpora, custom router weights); see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) & [DATASET_LICENSES.md](DATASET_LICENSES.md) for upstream `Apache-2.0` (`Qwen2.5`, `all-MiniLM-L6-v2`) and `CC-BY-SA-4.0` (`SQuAD`, `SNLI` extracts).
+**License**: MIT (original source code, synthetic corpora, custom router weights); see [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) & [DATASET_LICENSES.md](../DATASET_LICENSES.md) for upstream `Apache-2.0` (`Qwen2.5`, `all-MiniLM-L6-v2`) and `CC-BY-SA-4.0` (`SQuAD`, `SNLI` extracts).
 
 ---
 
-## Highlights
+## `v1.0.1` Security, Verification & Release Remediation (`RM-01` – `RM-57`, `V5-01`)
+- **Exact Numerical Arithmetic & Solver Contract (`V5-01`, `RM-50`, `RM-51`, `RM-55`)**: Replaced lossy float rounding (`0.0` solver rounding & `1e-9` floor) with bounded `fractions.Fraction`/`decimal.Decimal` AST evaluation, lossless solver output (`"0.0000000001"`, `"1/3"`), unconditional zero-vs-nonzero rejection, `UNCERTAIN` on unannotated non-terminating decimal approximations, `eval_v5` grading, and versioned cache/verification bumps (`routemind_verif_v5`, `routemind_resp_cache_v5`).
+- **Narrow Scoped Extraction, Schema Budgets & Privacy (`RM-52`, `RM-53`, `RM-54`, `RM-57`, `RM-45`)**: Enforced explicit field-role matching and canonical extraction wrappers; added fail-closed `_SchemaValidationInconclusive` propagation (`status="ERROR"`, `format_valid=None`) across combinators/`$ref`; documented restricted Python regex support honestly (`ACCEPTED RISK`); enforced closed enum telemetry sanitization and explicit `allow_source_cache` opt-in; added SSE `dropped_intermediate_events` overflow counter & UI notice.
+- **Verification & Dependencies**: `225` offline unit/security tests + `5` live Ollama integration tests (`230` total backend tests pass), `6/6` Vitest frontend tests, `0` PyPI OSV findings (`73` packages), `0` npm audit advisories (`347` packages), and headless Chrome live + CSP static demo verification. See [FINAL_STABLE_RELEASE_AUDIT.md](FINAL_STABLE_RELEASE_AUDIT.md).
+
+---
+
+## `v1.0.0` Architecture & Benchmark Foundation Highlights
 - **Multi-Task Hardware-Aware Router (`models/router/v1`)**: `31,683` trainable parameters (`424 → 64`, `117 KB` NumPy runtime bundle, `allow_pickle=False`), `0.7851` Phase 3 held-out candidate ROC-AUC, `71.0%` candidate accuracy, `1.19–1.49 ms` cached inference.
 - **Live Paired Benchmark (`routemind_final_v7`, `99` stratified queries × `7` policies = `693` CPU runs)**:
   - `always_1.5b`: **`38.9%`** `[29.5%, 49.2%]`, `1,341.99 ms`, `1,453.74 MB`
